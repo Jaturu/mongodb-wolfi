@@ -45,7 +45,7 @@ docker run --rm -i \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
     -e SOURCE_DATE_EPOCH="$epoch" -e JOBS="${MONGO_JOBS:-12}" \
-    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash wget && exec bash -s' <<'INNER'
+    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget && exec bash -s' <<'INNER'
 set -euo pipefail
 step() { echo "== test.sh: $*"; }
 # shellcheck disable=SC2086
