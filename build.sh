@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Builds the mongod apk with melange, exactly as CI does, and records its hashes.
-# Usage: ./build.sh [--verify SHA256SUMS] [x86_64|aarch64]
+# Usage: ./build.sh [--clean] [--verify SHA256SUMS] [x86_64|aarch64]
+# Bazel caches persist in .cache/melange so a rerun resumes. --clean builds without them.
 set -euo pipefail
 
 MELANGE=cgr.dev/chainguard/melange@sha256:5bfe28fbe3770bdf4c9a953f670f6afa08fbb07f1597a70c255b765e97a60299
 
 verify=""
 arch=""
+clean=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --clean) clean=1; shift ;;
         --verify) verify="$(realpath "$2")"; shift 2 ;;
         x86_64|aarch64) arch="$1"; shift ;;
-        *) echo "usage: $0 [--verify SHA256SUMS] [x86_64|aarch64]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--clean] [--verify SHA256SUMS] [x86_64|aarch64]" >&2; exit 2 ;;
     esac
 done
 case "${arch:-$(uname -m)}" in
@@ -30,10 +33,15 @@ cd "$(dirname "$0")"
 mkdir -p "packages/$arch"
 [ -w "packages/$arch" ] || { echo "packages/$arch is not writable, remove it and rerun" >&2; exit 1; }
 
+mkdir -p .cache
+cache=".cache/melange"
+[ -z "$clean" ] || cache="$(mktemp -d -p .cache clean.XXXXXX)"
+mkdir -p "$cache"
+
 printf 'MONGO_JOBS=%s\n' "${MONGO_JOBS:-12}" > .build.env
 docker run --rm --privileged -v "$PWD":/work -w /work "$MELANGE" build mongod-8.0.yaml \
     --arch "$arch" --signing-key melange.rsa --source-dir mongod-8.0 --out-dir packages \
-    --env-file .build.env --runner bubblewrap
+    --env-file .build.env --cache-dir "/work/$cache" --runner bubblewrap
 rm -f .build.env
 
 out="packages/$arch"

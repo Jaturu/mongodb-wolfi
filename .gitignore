@@ -2,6 +2,7 @@
 melange.rsa
 melange.rsa.pub
 .build.env
+.cache/
 packages/
 melange-cache/
 cache/

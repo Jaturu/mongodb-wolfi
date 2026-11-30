@@ -86,6 +86,8 @@ pipeline:
     with:
       patches: 0001-wolfi-system-gcc-toolchain.patch 0002-community-build-without-enterprise.patch 0003-openssl-4.0.patch
 
+  # The caches live in melange's cache directory, so an interrupted build resumes from the
+  # actions it finished. Cached outputs are keyed by their exact inputs.
   - name: Bazel flags
     runs: |
       install -Dm755 bazel-${{vars.bazel-version}}-linux-* "$HOME/.wolfi/bazel"
@@ -103,7 +105,8 @@ pipeline:
       common --remote_cache=
       common --remote_executor=
       common --bes_backend=
-      common --repository_cache=$HOME/bazel-repo-cache
+      common --repository_cache=/var/cache/melange/bazel-repo
+      common --disk_cache=/var/cache/melange/bazel-disk
       EOF
 
   # Every download Bazel needs happens here, checked against the hashes in the source tree.
