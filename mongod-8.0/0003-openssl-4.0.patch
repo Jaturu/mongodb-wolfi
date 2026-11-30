@@ -1,0 +1,120 @@
+--- a/src/mongo/util/net/openssl_init.cpp
++++ b/src/mongo/util/net/openssl_init.cpp
+@@ -87,7 +87,13 @@
+ 
+         // The `guard` callback will cause an invocation of `getID`, so it must be destroyed first.
+         static thread_local ManagedId managedId;
+-        static thread_local ScopeGuard guard([] { ERR_remove_state(0); });
++        // OpenSSL 1.1 and later free per-thread error state on their own, and 4.0 removed
++        // ERR_remove_state.
++        static thread_local ScopeGuard guard([] {
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
++            ERR_remove_state(0);
++#endif
++        });
+ 
+         return managedId.id;
+     }
+--- a/src/mongo/util/net/ssl_manager_openssl.cpp
++++ b/src/mongo/util/net/ssl_manager_openssl.cpp
+@@ -367,7 +367,7 @@
+     return UniqueStackOfX509(X509_STORE_CTX_get1_chain(ctx.get()));
+ }
+ 
+-SSLX509Name convertX509ToSSLX509Name(X509_NAME* x509Name) {
++SSLX509Name convertX509ToSSLX509Name(const X509_NAME* x509Name) {
+     std::vector<std::vector<SSLX509Name::Entry>> entries;
+ 
+     int count = X509_NAME_entry_count(x509Name);
+@@ -395,7 +395,10 @@
+ 
+         const auto* str = X509_NAME_ENTRY_get_data(entry);
+         rdn.emplace_back(
+-            buffer, str->type, std::string(reinterpret_cast<const char*>(str->data), str->length));
++            buffer,
++            ASN1_STRING_type(str),
++            std::string(reinterpret_cast<const char*>(ASN1_STRING_get0_data(str)),
++                        ASN1_STRING_length(str)));
+     }
+     if (!rdn.empty()) {
+         entries.push_back(std::move(rdn));
+@@ -3379,7 +3382,7 @@
+             const GENERAL_NAME* currentName = sk_GENERAL_NAME_value(sanNames, i);
+             if (currentName && currentName->type == GEN_DNS) {
+                 std::string dnsName(
+-                    reinterpret_cast<char*>(ASN1_STRING_data(currentName->d.dNSName)));
++                    reinterpret_cast<const char*>(ASN1_STRING_get0_data(currentName->d.dNSName)));
+                 auto swCIDRDNSName = CIDR::parse(dnsName);
+                 if (swCIDRDNSName.isOK()) {
+                     LOGV2_WARNING(23237,
+@@ -3400,14 +3403,16 @@
+                 auto ipAddrStruct = currentName->d.iPAddress;
+                 struct sockaddr_storage ss;
+                 memset(&ss, 0, sizeof(ss));
+-                if (ipAddrStruct->length == 4) {
++                const int ipLen = ASN1_STRING_length(ipAddrStruct);
++                const unsigned char* ipData = ASN1_STRING_get0_data(ipAddrStruct);
++                if (ipLen == 4) {
+                     struct sockaddr_in* sa = reinterpret_cast<struct sockaddr_in*>(&ss);
+                     sa->sin_family = AF_INET;
+-                    memcpy(&(sa->sin_addr), ipAddrStruct->data, ipAddrStruct->length);
+-                } else if (ipAddrStruct->length == 16) {
++                    memcpy(&(sa->sin_addr), ipData, ipLen);
++                } else if (ipLen == 16) {
+                     struct sockaddr_in6* sa = reinterpret_cast<struct sockaddr_in6*>(&ss);
+                     sa->sin6_family = AF_INET6;
+-                    memcpy(&(sa->sin6_addr), ipAddrStruct->data, ipAddrStruct->length);
++                    memcpy(&(sa->sin6_addr), ipData, ipLen);
+                 }
+                 auto ipAddress =
+                     SockAddr(reinterpret_cast<struct sockaddr*>(&ss), sizeof(ss)).getAddr();
+@@ -3506,22 +3511,23 @@
+     ParsedPeerExtensions parsed;
+     for (int i = 0; i < extCount; i++) {
+         X509_EXTENSION* ex = sk_X509_EXTENSION_value(exts, i);
+-        ASN1_OBJECT* obj = X509_EXTENSION_get_object(ex);
++        const ASN1_OBJECT* obj = X509_EXTENSION_get_object(ex);
+ 
+         if (!OBJ_cmp(obj, rolesObj)) {
+             // mongodbRoles extension.
+-            ASN1_OCTET_STRING* data = X509_EXTENSION_get_data(ex);
+-            auto ptr = reinterpret_cast<char*>(data->data);
+-            auto swRoles = parsePeerRoles(ConstDataRange(ptr, ptr + data->length));
++            const ASN1_OCTET_STRING* data = X509_EXTENSION_get_data(ex);
++            auto ptr = reinterpret_cast<const char*>(ASN1_STRING_get0_data(data));
++            auto swRoles = parsePeerRoles(ConstDataRange(ptr, ptr + ASN1_STRING_length(data)));
+             if (!swRoles.isOK()) {
+                 return std::move(swRoles.getStatus());
+             }
+             parsed.roles = std::move(swRoles.getValue());
+         } else if (!OBJ_cmp(obj, clusterMembershipObj)) {
+             // mongodbClusterMembership extension.
+-            ASN1_OCTET_STRING* data = X509_EXTENSION_get_data(ex);
+-            auto ptr = reinterpret_cast<char*>(data->data);
+-            auto swMembership = parseDERString(ConstDataRange(ptr, ptr + data->length));
++            const ASN1_OCTET_STRING* data = X509_EXTENSION_get_data(ex);
++            auto ptr = reinterpret_cast<const char*>(ASN1_STRING_get0_data(data));
++            auto swMembership =
++                parseDERString(ConstDataRange(ptr, ptr + ASN1_STRING_length(data)));
+             if (!swMembership.isOK()) {
+                 return std::move(swMembership.getStatus());
+             }
+@@ -3545,14 +3551,13 @@
+     ASN1_OBJECT* featuresObj = OBJ_nid2obj(NID_tlsfeature);
+     for (int i = 0; i < extCount; i++) {
+         X509_EXTENSION* ex = sk_X509_EXTENSION_value(exts, i);
+-        ASN1_OBJECT* obj = X509_EXTENSION_get_object(ex);
++        const ASN1_OBJECT* obj = X509_EXTENSION_get_object(ex);
+ 
+         if (!OBJ_cmp(obj, featuresObj)) {
+             // We've found an extension which has the features OID
+-            ASN1_OCTET_STRING* data = X509_EXTENSION_get_data(ex);
+-            return parseTLSFeature(
+-                ConstDataRange(reinterpret_cast<char*>(data->data),
+-                               reinterpret_cast<char*>(data->data) + data->length));
++            const ASN1_OCTET_STRING* data = X509_EXTENSION_get_data(ex);
++            auto ptr = reinterpret_cast<const char*>(ASN1_STRING_get0_data(data));
++            return parseTLSFeature(ConstDataRange(ptr, ptr + ASN1_STRING_length(data)));
+         }
+     }
+     return boost::none;

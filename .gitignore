@@ -1,0 +1,16 @@
+# Local signing key, build output and caches.
+melange.rsa
+melange.rsa.pub
+.build.env
+packages/
+melange-cache/
+cache/
+dl/
+src/
+scan/
+venv/
+*.log
+*.out
+*.tar
+sbom*
+*.dump

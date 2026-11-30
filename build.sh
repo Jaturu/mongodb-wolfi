@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Builds the mongod apk with melange, exactly as CI does, and records its hashes.
+# Usage: ./build.sh [--verify SHA256SUMS] [x86_64|aarch64]
+set -euo pipefail
+
+MELANGE=cgr.dev/chainguard/melange@sha256:5bfe28fbe3770bdf4c9a953f670f6afa08fbb07f1597a70c255b765e97a60299
+
+verify=""
+arch=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --verify) verify="$(realpath "$2")"; shift 2 ;;
+        x86_64|aarch64) arch="$1"; shift ;;
+        *) echo "usage: $0 [--verify SHA256SUMS] [x86_64|aarch64]" >&2; exit 2 ;;
+    esac
+done
+case "${arch:-$(uname -m)}" in
+    x86_64|amd64) arch=x86_64 ;;
+    aarch64|arm64) arch=aarch64 ;;
+    *) echo "unsupported architecture: ${arch:-$(uname -m)}" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")"
+
+# A local key is enough to build. Released packages are signed with the project key, and
+# the signature is the one part a rebuild cannot reproduce, so it is never compared.
+[ -f melange.rsa ] || docker run --rm -v "$PWD":/work -w /work "$MELANGE" keygen
+
+printf 'MONGO_JOBS=%s\n' "${MONGO_JOBS:-12}" > .build.env
+docker run --rm --privileged -v "$PWD":/work -w /work "$MELANGE" build mongod-8.0.yaml \
+    --arch "$arch" --signing-key melange.rsa --source-dir mongod-8.0 --out-dir packages \
+    --env-file .build.env --runner bubblewrap
+rm -f .build.env
+
+out="packages/$arch"
+apk="$(ls "$out"/mongod-8.0-*.apk)"
+name="$(basename "$apk")"
+datahash="$(tar -xzOf "$apk" .PKGINFO 2>/dev/null | sed -n 's/^datahash = //p')"
+mongod="$(tar -xzOf "$apk" usr/bin/mongod 2>/dev/null | sha256sum | cut -d' ' -f1)"
+{
+    echo "$datahash  $name:data"
+    echo "$mongod  $name:usr/bin/mongod"
+    echo "$(sha256sum "$apk" | cut -d' ' -f1)  $name"
+} > "$out/SHA256SUMS"
+cat "$out/SHA256SUMS"
+
+if [ -n "$verify" ]; then
+    # The data section and mongod must match. The whole apk includes the signature.
+    fail=0
+    for entry in "$name:data" "$name:usr/bin/mongod"; do
+        want="$(awk -v e="$entry" '$2 == e {print $1}' "$verify")"
+        got="$(awk -v e="$entry" '$2 == e {print $1}' "$out/SHA256SUMS")"
+        if [ -z "$want" ]; then
+            echo "verify: $entry not listed in $verify" >&2; fail=1
+        elif [ "$want" = "$got" ]; then
+            echo "verify: $entry matches"
+        else
+            echo "verify: $entry differs, published $want, built $got" >&2; fail=1
+        fi
+    done
+    exit "$fail"
+fi

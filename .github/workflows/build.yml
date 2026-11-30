@@ -1,0 +1,46 @@
+name: build
+
+# Build-only for now: no signing key, no publishing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    steps:
+      # Full history: melange stamps the package with the recipe's last commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The build needs about 8 GB on top of the melange image.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # 16 GB of RAM fits about 3 compile jobs. The job count does not change the output.
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+          MONGO_JOBS: "3"
+        run: ./build.sh "$ARCH"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: mongod-${{ matrix.arch }}
+          path: packages/${{ matrix.arch }}/
+          retention-days: 7

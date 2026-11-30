@@ -1,0 +1,157 @@
+diff -ruN a/bazel/platforms/local_config_platform.bzl b/bazel/platforms/local_config_platform.bzl
+--- a/bazel/platforms/local_config_platform.bzl
++++ b/bazel/platforms/local_config_platform.bzl
+@@ -82,6 +82,12 @@
+     },
+ """ % (container_url, remote_execution_pool, cache_silo)
+         result = {"DISTRO": distro}
++    elif distro == "wolfi":
++        # System GCC wrapped as the mongo toolchain, see mongo_toolchain.bzl.
++        constraints_str += ',\n        "@//bazel/platforms:use_mongo_toolchain"'
++        result = {"DISTRO": distro}
++        exec_props = ""
++        constraints_str += kernel_constraints
+     elif distro != None and toolchain_exists:
+         constraints_str += ',\n        "@//bazel/platforms:use_mongo_toolchain"'
+         constraints_str += ',\n        "@//bazel/platforms:%s"' % (distro)
+diff -ruN a/bazel/toolchains/cc/mongo_linux/mongo_gdb.bzl b/bazel/toolchains/cc/mongo_linux/mongo_gdb.bzl
+--- a/bazel/toolchains/cc/mongo_linux/mongo_gdb.bzl
++++ b/bazel/toolchains/cc/mongo_linux/mongo_gdb.bzl
+@@ -54,6 +54,11 @@
+ """ % ctx.attr.version,
+         )
+ 
++    elif distro == "wolfi":
++        # No prebuilt gdb for Wolfi, use whatever gdb is on PATH.
++        ctx.file("gdb.sh", "#!/bin/sh\nexec gdb \"$@\"\n", executable = True)
++        ctx.file("BUILD.bazel", 'sh_binary(name = "gdb", srcs = ["gdb.sh"], visibility = ["//visibility:public"])\n')
++
+     else:
+         generate_noop_toolchain(ctx, substitutions)
+         ctx.report_progress("Mongo gdb " + ctx.attr.version + " not supported on this platform. Platform key not found: " + toolchain_key)
+diff -ruN a/bazel/toolchains/cc/mongo_linux/mongo_linux_cc_toolchain_config.bzl b/bazel/toolchains/cc/mongo_linux/mongo_linux_cc_toolchain_config.bzl
+--- a/bazel/toolchains/cc/mongo_linux/mongo_linux_cc_toolchain_config.bzl
++++ b/bazel/toolchains/cc/mongo_linux/mongo_linux_cc_toolchain_config.bzl
+@@ -166,8 +166,7 @@
+                     flag_group(
+                         flags = [
+                             "-std=c++20",
+-                            "-nostdinc++",
+-                        ],
++                        ] + ([] if ctx.attr.distro == "wolfi" else ["-nostdinc++"]),
+                     ),
+                 ],
+             ),
+diff -ruN a/bazel/toolchains/cc/mongo_linux/mongo_toolchain.BUILD.tmpl b/bazel/toolchains/cc/mongo_linux/mongo_toolchain.BUILD.tmpl
+--- a/bazel/toolchains/cc/mongo_linux/mongo_toolchain.BUILD.tmpl
++++ b/bazel/toolchains/cc/mongo_linux/mongo_toolchain.BUILD.tmpl
+@@ -8,6 +8,7 @@
+     "COMMON_INCLUDE_DIRECTORIES",
+     "COMMON_LINK_FLAGS",
+     "GCC_INCLUDE_DIRS",
++    "SYSTEM_BUILTIN_DIRS",
+ )
+ load(
+     "@//bazel/toolchains/cc:mongo_custom_features.bzl",
+@@ -109,7 +110,7 @@
+     linker = CHOSEN_LINKER,
+     distro = "{distro}",
+     cpu = "{bazel_toolchain_cpu}",
+-    cxx_builtin_include_directories = COMMON_BUILTIN_INCLUDE_DIRECTORIES,
++    cxx_builtin_include_directories = COMMON_BUILTIN_INCLUDE_DIRECTORIES + SYSTEM_BUILTIN_DIRS,
+     extra_ldflags = LINK_FLAGS,
+     includes = GCC_INCLUDE_DIRS + COMMON_INCLUDE_DIRECTORIES + COMMON_BUILTIN_INCLUDE_DIRECTORIES,
+     tool_paths = {
+@@ -148,7 +149,7 @@
+     linker = CHOSEN_LINKER,
+     distro = "{distro}",
+     cpu = "{bazel_toolchain_cpu}",
+-    cxx_builtin_include_directories = COMMON_BUILTIN_INCLUDE_DIRECTORIES,
++    cxx_builtin_include_directories = COMMON_BUILTIN_INCLUDE_DIRECTORIES + SYSTEM_BUILTIN_DIRS,
+     extra_ldflags = LINK_FLAGS,
+     # Note that CLANG_INCLUDE_DIRS needs to be searched after the common ones, otherwise some files
+     # will have include_next chains going backwards from the intended order.
+diff -ruN a/bazel/toolchains/cc/mongo_linux/mongo_toolchain.bzl b/bazel/toolchains/cc/mongo_linux/mongo_toolchain.bzl
+--- a/bazel/toolchains/cc/mongo_linux/mongo_toolchain.bzl
++++ b/bazel/toolchains/cc/mongo_linux/mongo_toolchain.bzl
+@@ -27,6 +27,10 @@
+ 
+     toolchain_key = "{distro}_{arch}".format(distro = distro, arch = arch)
+ 
++    if distro == "wolfi":
++        _system_toolchain(ctx, substitutions)
++        return None
++
+     if toolchain_key in TOOLCHAIN_MAP[ctx.attr.version]:
+         toolchain_info = TOOLCHAIN_MAP[ctx.attr.version][toolchain_key]
+         urls = toolchain_info["url"]
+@@ -68,6 +72,48 @@
+ 
+     return None
+ 
++def _system_toolchain(ctx, substitutions):
++    # Wolfi: wrap Wolfi's GCC and binutils in the layout the toolchain BUILD expects.
++    # Wrapper scripts, not symlinks, so gcc still finds cc1plus from its real path.
++    version = ctx.attr.version
++
++    # GCC 11, the major version MongoDB tests 8.0 with, from Wolfi's gcc-11 package.
++    gcc_tools = {"gcc": "gcc-11", "g++": "g++-11", "cpp": "cpp-11", "gcov": "gcov-11"}
++    for tool in ["gcc", "g++", "cpp", "ar", "nm", "ld", "as", "dwp", "objdump", "strip", "gcov"]:
++        real = gcc_tools.get(tool, tool)
++        ctx.file(version + "/bin/" + tool, "#!/bin/sh\nexec /usr/bin/" + real + " \"$@\"\n", executable = True)
++    ctx.file(version + "/bin/llvm-objcopy", "#!/bin/sh\nexec /usr/bin/objcopy \"$@\"\n", executable = True)
++    for tool in ["clang", "clang++", "clang-tidy", "clang-format", "llvm-symbolizer", "llvm-dwp"]:
++        ctx.file(version + "/bin/" + tool, "#!/bin/sh\nexit 1\n", executable = True)
++
++    # Wolfi's gcc-11 has no libatomic.so link for -latomic, so provide one next to the tools.
++    ctx.symlink("/usr/lib/libatomic.so.1", "lib/libatomic.so")
++
++    # GCC keeps its default search path, Bazel only needs it declared.
++    res = ctx.execute(["/usr/bin/g++-11", "-xc++", "-E", "-v", "/dev/null"])
++    dirs = []
++    on = False
++    for line in res.stderr.splitlines():
++        if line.startswith("#include <...>"):
++            on = True
++        elif line.startswith("End of search list"):
++            on = False
++        elif on:
++            d = ctx.path(line.strip()).realpath
++            dirs.append(str(d))
++    ctx.file("openssl_overrides.bzl", "OPENSSL_LINK_DIRS = []\nOPENSSL_INCLUDE_DIRS = []\n")
++    ctx.file("mongo_toolchain_flags.bzl", "\n".join([
++        "COMMON_LINK_FLAGS = [\"external/mongo_toolchain_v4/lib\"]",
++        "COMMON_BUILTIN_INCLUDE_DIRECTORIES = []",
++        "COMMON_INCLUDE_DIRECTORIES = []",
++        "COMMON_BINDIRS = []",
++        "GCC_INCLUDE_DIRS = []",
++        "CLANG_INCLUDE_DIRS = []",
++        "SYSTEM_BUILTIN_DIRS = " + repr(dirs),
++        "",
++    ]))
++    ctx.template("BUILD.bazel", ctx.attr.build_tpl, substitutions = substitutions)
++
+ toolchain_download = repository_rule(
+     implementation = _toolchain_download,
+     # Changes to these environment variables must re-run the repository rule so the
+diff -ruN a/bazel/toolchains/cc/mongo_linux/mongo_toolchain_flags_v4.bzl b/bazel/toolchains/cc/mongo_linux/mongo_toolchain_flags_v4.bzl
+--- a/bazel/toolchains/cc/mongo_linux/mongo_toolchain_flags_v4.bzl
++++ b/bazel/toolchains/cc/mongo_linux/mongo_toolchain_flags_v4.bzl
+@@ -36,3 +36,6 @@
+     "external/mongo_toolchain_v4/stow/gcc-v4/include/c++/11.3.0/backward",
+     "external/mongo_toolchain_v4/stow/llvm-v4/lib/clang/12.0.1/include",
+ ]
++
++# Extra builtin include dirs, used only by the system-compiler toolchain.
++SYSTEM_BUILTIN_DIRS = []
+diff -ruN a/bazel/utils.bzl b/bazel/utils.bzl
+--- a/bazel/utils.bzl
++++ b/bazel/utils.bzl
+@@ -141,6 +141,7 @@
+         "Red Hat Enterprise Linux 9*": "rhel9",
+         "Red Hat Enterprise Linux 10*": "rhel10",
+         "SLES 15*": "suse15",
++        "Wolfi *": "wolfi",
+     }
+ 
+     if repository_ctx.os.name != "linux":
