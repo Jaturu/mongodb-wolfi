@@ -26,6 +26,10 @@ cd "$(dirname "$0")"
 # the signature is the one part a rebuild cannot reproduce, so it is never compared.
 [ -f melange.rsa ] || docker run --rm -v "$PWD":/work -w /work "$MELANGE" keygen
 
+# Created here so it stays writable after melange, which runs as root, writes into it.
+mkdir -p "packages/$arch"
+[ -w "packages/$arch" ] || { echo "packages/$arch is not writable, remove it and rerun" >&2; exit 1; }
+
 printf 'MONGO_JOBS=%s\n' "${MONGO_JOBS:-12}" > .build.env
 docker run --rm --privileged -v "$PWD":/work -w /work "$MELANGE" build mongod-8.0.yaml \
     --arch "$arch" --signing-key melange.rsa --source-dir mongod-8.0 --out-dir packages \
