@@ -1,0 +1,41 @@
+diff -ruN a/bazel/config/generate_config_header.bzl b/bazel/config/generate_config_header.bzl
+--- a/bazel/config/generate_config_header.bzl
++++ b/bazel/config/generate_config_header.bzl
+@@ -100,6 +100,7 @@
+         executable = python.interpreter.path,
+         outputs = [ctx.outputs.output, ctx.outputs.logfile],
+         mnemonic = "ConfigHeaderGen",
++        env = {"PYTHONHASHSEED": "0"},
+         inputs = depset(transitive = [
+             cc_toolchain.all_files,
+             python.files,
+diff -ruN a/bazel/config/render_template.bzl b/bazel/config/render_template.bzl
+--- a/bazel/config/render_template.bzl
++++ b/bazel/config/render_template.bzl
+@@ -20,7 +20,10 @@
+         outputs = [ctx.outputs.output],
+         inputs = depset(transitive = [python.files, depset([arg.files.to_list()[0] for arg in ctx.attr.srcs])] + python_libs),
+         arguments = expanded_args,
+-        env = {"PYTHONPATH": ctx.configuration.host_path_separator.join(python_path)},
++        env = {
++            "PYTHONHASHSEED": "0",
++            "PYTHONPATH": ctx.configuration.host_path_separator.join(python_path),
++        },
+         mnemonic = "TemplateRenderer",
+     )
+ 
+diff -ruN a/bazel/mongo_src_rules.bzl b/bazel/mongo_src_rules.bzl
+--- a/bazel/mongo_src_rules.bzl
++++ b/bazel/mongo_src_rules.bzl
+@@ -1067,7 +1067,10 @@
+             ctx.attr.src.files.to_list()[0].path,
+         ] + include_directives,
+         mnemonic = "IdlcGenerator",
+-        env = {"PYTHONPATH": ctx.configuration.host_path_separator.join(python_path)},
++        env = {
++            "PYTHONHASHSEED": "0",
++            "PYTHONPATH": ctx.configuration.host_path_separator.join(python_path),
++        },
+     )
+ 
+     return [

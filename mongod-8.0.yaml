@@ -84,7 +84,7 @@ pipeline:
 
   - uses: patch
     with:
-      patches: 0001-wolfi-system-gcc-toolchain.patch 0002-community-build-without-enterprise.patch 0003-openssl-4.0.patch
+      patches: 0001-wolfi-system-gcc-toolchain.patch 0002-community-build-without-enterprise.patch 0003-openssl-4.0.patch 0004-fixed-python-hash-seed.patch
 
   # The caches live in melange's cache directory, so an interrupted build resumes from the
   # actions it finished. Cached outputs are keyed by their exact inputs.
