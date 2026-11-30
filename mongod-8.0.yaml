@@ -131,6 +131,13 @@ pipeline:
   - uses: strip
 
 test:
+  # The package's runtime dependencies come from Wolfi.
+  environment:
+    contents:
+      repositories:
+        - https://packages.wolfi.dev/os
+      keyring:
+        - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
   pipeline:
     - runs: |
         mongod --version

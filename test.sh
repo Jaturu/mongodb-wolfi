@@ -47,10 +47,14 @@ docker run --rm -i \
     -e SOURCE_DATE_EPOCH="$epoch" -e JOBS="${MONGO_JOBS:-12}" \
     --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash wget && exec bash -s' <<'INNER'
 set -euo pipefail
+step() { echo "== test.sh: $*"; }
 # shellcheck disable=SC2086
 apk add -q --no-cache $PACKAGES
+# MongoDB's tests expect an ordinary user. As root, permission checks always pass.
+adduser -D -h /home/build -u 1000 build
 export HOME=/home/build
 mkdir -p "$HOME/.wolfi" && cd "$HOME"
+step "source and Bazel"
 wget -q -O /tmp/src.tar.gz "$SRC_URL"
 echo "$SRC_SHA  /tmp/src.tar.gz" | sha256sum -c -
 tar -xzf /tmp/src.tar.gz --strip-components=1 && rm /tmp/src.tar.gz
@@ -61,11 +65,22 @@ for p in $PATCHES; do patch -p1 -s < "/patches/$p"; done
 eval "cat <<EOF
 $(cat /tmp/wolfi.bazelrc.in)
 EOF" > .bazelrc.wolfi
+if [ "$KIND" = resmoke ]; then
+    step "installing the packaged mongod"
+    apk add -q --no-cache --allow-untrusted /packages/"$ARCH"/mongod-8.0-*.apk
+fi
+chown -R build:build "$HOME" /results
+chmod -R a+rwX /var/cache/melange
+
+cat > /tmp/as-build.sh <<'USER'
+set -euo pipefail
+step() { echo "== test.sh: $*"; }
+cd "$HOME"
 bazel() { "$HOME/.wolfi/bazel" --output_user_root="$HOME/bazel-root" --bazelrc=.bazelrc.wolfi "$@"; }
 build_flags=(--jobs="$JOBS" --local_resources=cpu="$JOBS")
-
 case "$KIND" in
 unit)
+    step "unit tests: $WHAT"
     rc=0
     bazel test "${build_flags[@]}" --keep_going --test_output=errors --cache_test_results=no \
         --local_test_jobs="$JOBS" --test_tag_filters="$WHAT" --build_tag_filters="$WHAT" \
@@ -74,19 +89,23 @@ unit)
     exit "$rc"
     ;;
 resmoke)
-    # Test the packaged mongod itself, with its runtime dependencies from Wolfi.
-    apk add -q --no-cache --allow-untrusted /packages/"$ARCH"/mongod-8.0-*.apk
+    step "building the test shell and mongos"
     bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
     cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos /tmp/install/bin/
-    python3.12 -m venv /tmp/venv && . /tmp/venv/bin/activate
-    pip install -q -r poetry_requirements.txt
-    CC=gcc-11 CXX=g++-11 POETRY_VIRTUALENVS_CREATE=false poetry install --no-root --sync -q
+    step "resmoke's Python environment"
+    python3.12 -m venv /tmp/venv
+    set +u && . /tmp/venv/bin/activate && set -u
+    pip install --disable-pip-version-check -r poetry_requirements.txt
+    CC=gcc-11 CXX=g++-11 POETRY_VIRTUALENVS_CREATE=false poetry install --no-root --sync
+    step "resmoke suite: $WHAT"
     rc=0
     python buildscripts/resmoke.py run --suites="$WHAT" --installDir=/tmp/install/bin \
         --jobs="$JOBS" --reportFile=/results/report.json || rc=$?
     exit "$rc"
     ;;
 esac
+USER
+exec su build -s /bin/bash -c "HOME=$HOME KIND='$KIND' WHAT='$WHAT' JOBS='$JOBS' bash /tmp/as-build.sh"
 INNER
