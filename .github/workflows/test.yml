@@ -1,0 +1,213 @@
+name: test
+
+# Tests the packages from a finished build run, so tests can be rerun without rebuilding.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: ID of the build workflow run to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # The recipe and patches of the commit that build ran, so the tests use its exact inputs.
+  setup:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.run.outputs.sha }}
+    steps:
+      - id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+
+  melange-test:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: melange test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.setup.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: mongod-${{ matrix.arch }}-build
+          path: packages/${{ matrix.arch }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      # The signature comes from that run's throwaway key. Only the package is under test.
+      - name: melange test
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker run --rm --privileged -v "$PWD":/work -w /work \
+            cgr.dev/chainguard/melange@sha256:5bfe28fbe3770bdf4c9a953f670f6afa08fbb07f1597a70c255b765e97a60299 \
+            test mongod-8.0.yaml mongod-8.0 --arch "$ARCH" --repository-append /work/packages \
+            --ignore-signatures --runner bubblewrap
+
+  unit:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        # MongoDB's own eight unit test groups, two per job.
+        groups:
+          - mongo_unittest_first_group,mongo_unittest_second_group
+          - mongo_unittest_third_group,mongo_unittest_fourth_group
+          - mongo_unittest_fifth_group,mongo_unittest_sixth_group
+          - mongo_unittest_seventh_group,mongo_unittest_eighth_group
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: unit (${{ matrix.arch }}, ${{ strategy.job-index }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.setup.outputs.sha }}
+          path: build-src
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # The build's Bazel cache, so only test code compiles here.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .cache/melange
+          key: bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+          restore-keys: |
+            bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+            bazel-${{ matrix.arch }}-
+
+      - name: Unit tests
+        env:
+          ARCH: ${{ matrix.arch }}
+          GROUPS_FILTER: ${{ matrix.groups }}
+          RECIPE_DIR: build-src
+          MONGO_JOBS: "3"
+        run: ./test.sh unit "$GROUPS_FILTER" "$ARCH"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: unit-logs-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  resmoke:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        suite: [core, ssl, ssl_x509, ssl_special, ocsp]
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: resmoke ${{ matrix.suite }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.setup.outputs.sha }}
+          path: build-src
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: mongod-${{ matrix.arch }}-build
+          path: packages/${{ matrix.arch }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      # The build's Bazel cache, so the test shell and mongos only link.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .cache/melange
+          key: bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+          restore-keys: |
+            bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+            bazel-${{ matrix.arch }}-
+
+      - name: resmoke
+        env:
+          ARCH: ${{ matrix.arch }}
+          SUITE: ${{ matrix.suite }}
+          RECIPE_DIR: build-src
+          MONGO_JOBS: "3"
+        run: ./test.sh resmoke "$SUITE" "$ARCH"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: resmoke-${{ matrix.suite }}-${{ matrix.arch }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Grype matches mongod against NVD through the CPE in the package's own SBOM.
+  scan:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    name: scan (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: mongod-${{ matrix.arch }}-build
+          path: packages
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Grype and Trivy on the package SBOM
+        run: |
+          mkdir sbom
+          tar -xzf packages/mongod-8.0-*.apk -C sbom --wildcards 'var/lib/db/sbom/*.spdx.json' 2>/dev/null
+          f=$(ls sbom/var/lib/db/sbom/*.spdx.json)
+          docker run --rm -v "$PWD/sbom":/sbom --entrypoint sh \
+            ghcr.io/jaturu/scanners@sha256:e05448744b8343e813c085ca3753e132b9a9da81d1aae0fa80debc7011d5a1ef \
+            -c "grype sbom:/sbom/var/lib/db/sbom/$(basename "$f") && trivy sbom /sbom/var/lib/db/sbom/$(basename "$f")"

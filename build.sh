@@ -45,6 +45,7 @@ docker run --rm --privileged -v "$PWD":/work -w /work "$MELANGE" build mongod-8.
 rm -f .build.env
 
 out="packages/$arch"
+cp melange.rsa.pub "$out/"
 apk="$(ls "$out"/mongod-8.0-*.apk)"
 name="$(basename "$apk")"
 datahash="$(tar -xzOf "$apk" .PKGINFO 2>/dev/null | sed -n 's/^datahash = //p')"
