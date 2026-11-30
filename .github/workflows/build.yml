@@ -17,11 +17,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        arch: [x86_64, aarch64]
+        # A second, always clean build on another runner, compared in the next job.
+        role: [build, rebuild]
         include:
           - arch: x86_64
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
+    name: ${{ matrix.role }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 355
     steps:
@@ -39,7 +43,7 @@ jobs:
 
       # Bazel's caches from earlier runs, so a failed or cancelled run resumes where it stopped.
       - name: Restore Bazel cache
-        if: ${{ !inputs.clean }}
+        if: ${{ !inputs.clean && matrix.role == 'build' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
@@ -52,14 +56,14 @@ jobs:
       - name: Build
         env:
           ARCH: ${{ matrix.arch }}
-          CLEAN: ${{ inputs.clean }}
+          CLEAN: ${{ inputs.clean || matrix.role == 'rebuild' }}
           MONGO_JOBS: "3"
         run: |
           if [ "$CLEAN" = true ]; then ./build.sh --clean "$ARCH"; else ./build.sh "$ARCH"; fi
 
       # Saved even when the build fails, which is what makes the next run resume.
       - name: Save Bazel cache
-        if: ${{ always() && !inputs.clean }}
+        if: ${{ always() && !inputs.clean && matrix.role == 'build' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
@@ -68,7 +72,34 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ always() }}
         with:
-          name: mongod-${{ matrix.arch }}
+          name: mongod-${{ matrix.arch }}-${{ matrix.role }}
           path: packages/${{ matrix.arch }}/
           if-no-files-found: ignore
           retention-days: 7
+
+  # The package's data section and mongod must be byte for byte the same in both builds.
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    name: compare (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: mongod-${{ matrix.arch }}-*
+
+      - name: Compare hashes
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          for role in build rebuild; do
+            test -f "mongod-$ARCH-$role/SHA256SUMS" || { echo "no SHA256SUMS from $role"; exit 1; }
+          done
+          paste "mongod-$ARCH-build/SHA256SUMS" "mongod-$ARCH-rebuild/SHA256SUMS"
+          diff <(grep -E ':(data|usr/bin/mongod)$' "mongod-$ARCH-build/SHA256SUMS") \
+               <(grep -E ':(data|usr/bin/mongod)$' "mongod-$ARCH-rebuild/SHA256SUMS")
+          echo "reproducible: data section and mongod match"
