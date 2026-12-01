@@ -1,22 +1,47 @@
 # mongodb-wolfi
 
 MongoDB 8.0 (`mongod` only) built from source as a [Wolfi](https://wolfi.dev) apk with
-[melange](https://github.com/chainguard-dev/melange). Container images and a Helm chart that use
-this package live in [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
+[melange](https://github.com/chainguard-dev/melange), tested with MongoDB's own test suites on
+every release, and published as a signed apk repository. Container images and a Helm chart that
+use this package live in [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
 
-MongoDB publishes no musl or Alpine build, and the official `mongo` image carries the shell, the
-database tools and an Ubuntu base. This package carries `mongod` alone, built with Wolfi's `gcc-11`
-and linked against Wolfi's glibc, libstdc++, OpenSSL 4.0 and libcurl.
+MongoDB publishes no Wolfi build, and the official `mongo` image carries the shell, the database
+tools and an Ubuntu base. This package carries `mongod` alone, built with Wolfi's `gcc-11` and
+linked against Wolfi's glibc, libstdc++, OpenSSL 4.0 and libcurl. It is for Wolfi and images
+built from Wolfi packages. It is glibc based, so it does not install on Alpine or other musl
+distributions.
+
+## Install
+
+On a Wolfi based image:
+
+```Dockerfile
+FROM cgr.dev/chainguard/wolfi-base
+ADD https://jaturu.github.io/mongodb-wolfi/mongodb-wolfi.rsa.pub /etc/apk/keys/
+RUN echo https://jaturu.github.io/mongodb-wolfi >> /etc/apk/repositories && apk add --no-cache mongod-8.0
+```
+
+The key's sha256 is `bc92fbeb8b4aaad2165fc94fe38fb9fc7b86a04bddc50deca87df1bd6976c0b4`. With
+apko, add the repository URL and the key to `contents.repositories` and `contents.keyring`.
+
+Every release also has the apks, their SBOMs, `SHA256SUMS`, the public key and the test results
+on the [releases page](https://github.com/Jaturu/mongodb-wolfi/releases). Check an apk's
+provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 
 ## What is here
 
 | Path | Purpose |
 | --- | --- |
 | `mongod-8.0.yaml` | melange recipe |
-| `mongod-8.0/*.patch` | the three patches the build needs on Wolfi |
+| `mongod-8.0/*.patch` | the four patches the build needs on Wolfi |
 | `build.sh` | builds the package exactly as CI does and records its hashes |
+| `test.sh` | runs MongoDB's unit tests and resmoke suites against a build |
+| `test-tiers.yml` | which tests run in the smoke, release and extended tiers |
+| `known-exceptions.yml` | tests expected to fail for this build, each with its reason |
+| `test-patches/` | fixes to upstream tests, applied only when testing |
+| `publish.sh` | signs tested packages and lays out the release and apk repository |
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
-| `.github/workflows/build.yml` | CI build for x86_64 and aarch64 |
+| `.github/workflows/` | `release.yml` builds, tests and publishes. `build.yml` and `test.yml` also run alone |
 
 ## Build it
 
@@ -31,7 +56,7 @@ cat packages/x86_64/SHA256SUMS
 
 `build.sh --verify <SHA256SUMS>` builds and then compares the result with a published
 `SHA256SUMS`. The package's data section and `mongod` must match. The apk file as a whole carries
-the project's signature, so it cannot match a rebuild.
+the project's signature, so it cannot match a rebuild. `docs/BUILD.md` section 8 has the details.
 
 ## In short
 
@@ -39,9 +64,12 @@ the project's signature, so it cannot match a rebuild.
   on that list, so `0001` makes Bazel use Wolfi's `gcc-11` and binutils instead.
 - `0002` removes enterprise module labels that the community source tree still references.
 - `0003` updates `mongod`'s TLS code for OpenSSL 4.0, Wolfi's current OpenSSL.
+- `0004` fixes Python's hash seed for MongoDB's code generators, which makes the build
+  reproducible.
 - Every input is pinned: the source by commit and sha256, MongoDB's Bazel binary by sha256, and
   every build package by exact version. Bazel downloads its dependencies in one step, and the
   compile then runs with downloads disabled.
+- A release is published only after the smoke and release test tiers pass on both architectures.
 
 ## Scanning
 
@@ -52,6 +80,6 @@ package.
 
 ## License
 
-The recipe, scripts and workflow are under the Apache License 2.0 in `LICENSE`. The patches in
-`mongod-8.0/` modify MongoDB source and are under MongoDB's own license, the Server Side Public
-License (SSPL) v1. The built package includes MongoDB's license text.
+The recipe, scripts and workflows are under the Apache License 2.0 in `LICENSE`. The patches in
+`mongod-8.0/` and `test-patches/` modify MongoDB source and are under MongoDB's own license, the
+Server Side Public License (SSPL) v1. The built package includes MongoDB's license text.

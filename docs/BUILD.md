@@ -14,12 +14,11 @@ Where something has not been done yet, it is marked **Not yet done**.
 - Source: MongoDB community edition, tag `r8.0.38` (commit
   `11d6674e73e4b36060314e68d7a12656d6a12aab`). The package tracks 8.0.x patch releases.
 - Architectures: x86_64 and aarch64, each built natively on its own architecture.
-- The container image and Helm chart live in a separate repository that installs this package.
+- Container images and a Helm chart that install this package live in
+  [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
 
 MongoDB 8.0 was chosen over the newer 8.1 to 8.3 minor releases because it is MongoDB's
-long-support major release and because the main consumer, Omada Software Controller 6.3, ships
-MongoDB Java driver 4.7.2. MongoDB's driver compatibility table lists driver 4.7 as working with
-server 8.0 (without full support for new features) and fully supported only through server 6.0.
+long-support major release, which many applications and drivers still target.
 
 ## 2. How MongoDB 8.0 builds upstream
 
@@ -167,12 +166,13 @@ backend. The 4 is not the OpenSSL version.
 | Release flag | `--//bazel/config:release=True`, no `--stamp` | Release code paths without build time or git hash in the binary |
 | Debug info | off | As Chainguard |
 | Strip | melange `strip` pipeline (`strip -g`) | Wolfi convention. Keeps the symbol table so crash stack traces stay readable. Matches Chainguard |
-| Reproducibility | two independent builds must produce identical `mongod` and apk data hashes | A mismatch blocks the release until each difference is explained |
-| Upstream tests | run on every release | They are the only check on the toolchain change and on the TLS patch |
+| Reproducibility | two independent builds must produce identical `mongod` and apk data hashes | Shown once on separate hosted runners for both architectures (section 8). Anyone can repeat it with `build.sh --verify` |
+| Upstream tests | three tiers on every release (section 10) | They are the only check on the toolchain change and on the TLS patch. A release needs the first two to pass |
+| Test fixes | test-only patches in `test-patches/`, applied by `test.sh` | Fixes a flawed upstream test without touching the recipe or `mongod` |
 | Package name | `mongod-8.0` | Matches Chainguard's naming |
-| Repository layout | packages here, image and chart in a separate repository | Image rebuilds take a minute and pick up library fixes. Package rebuilds take hours |
-| Package hosting | signed apk repository on GitHub Pages, plus release assets | Usable directly as an apko or `apk add` repository |
-| Package signing | one long-lived melange RSA key | Users pin the public key, so it must stay stable |
+| Repository layout | packages here, images and chart in mongodb-wolfi-docker | Different release cadences. Image rebuilds take minutes, package rebuilds take hours |
+| Package hosting | signed apk repository on GitHub Pages, plus release assets | Usable directly as an apko or `apk add` repository. Pages keeps the newest 5 releases, the releases page keeps all |
+| Package signing | one long-lived melange RSA key, applied only after the tests pass | Users pin the public key, so it must stay stable. Untested builds carry a throwaway key |
 | Build inputs archive | the exact build apks (still signed by Wolfi) and the Bazel repository cache, on GHCR by digest | Each part checks itself without trusting this project. Upstream copies can disappear |
 | Rebuild triggers | each new 8.0.x tag and each reviewed toolchain bump | OpenSSL, libcurl and glibc are linked dynamically, so image rebuilds pick up their fixes |
 
@@ -249,7 +249,18 @@ available since OpenSSL 1.1, so the patched source still builds against OpenSSL 
     `X509_EXTENSION_get_data` return `const` pointers in 4.0, so the receiving variables and
     `convertX509ToSSLX509Name` take `const` pointers.
 
-### 6.4 Patches the first trial needed, and gcc-11 does not
+### 6.4 `0004-fixed-python-hash-seed.patch`
+
+MongoDB generates C++ from IDL files and templates with Python scripts. Some of them write out the
+members of a Python set, whose order depends on the interpreter's hash seed, which is random for
+each run. Two builds of the same source therefore produced six `parseProtected` functions with
+their statements in a different order, and a different `mongod`. The patch sets
+`PYTHONHASHSEED=0` in the environment of the three Bazel actions that run those scripts
+(`IdlcGenerator` in `bazel/mongo_src_rules.bzl`, `TemplateRenderer` in
+`bazel/config/render_template.bzl`, `ConfigHeaderGen` in `bazel/config/generate_config_header.bzl`).
+With it, builds are reproducible.
+
+### 6.5 Patches the first trial needed, and gcc-11 does not
 
 A first trial built with Wolfi's default GCC 16 and OpenSSL 3.6. It needed three more changes:
 `#include <sys/syscall.h>` in two files, a `std::tuple` to `std::pair` change in the timeseries
@@ -274,8 +285,13 @@ common --disable_warnings_as_errors=True
 common --remote_cache=
 common --remote_executor=
 common --bes_backend=
-common --repository_cache=$HOME/bazel-repo-cache
+common --repository_cache=/var/cache/melange/bazel-repo
+common --disk_cache=/var/cache/melange/bazel-disk
 ```
+
+`/var/cache/melange` is melange's cache directory, `.cache/melange` on the host. CI saves it after
+every build, even a failed one, and restores it on the next run, so a build that stopped resumes
+where it was instead of starting over. The disk cache does not change the output.
 
 and two Bazel commands:
 
@@ -303,6 +319,7 @@ with downloads disabled, so any dependency that is not already pinned and cached
 | `--disable_warnings_as_errors=True` | upstream treats warnings as errors only with its own toolchain |
 | empty remote flags | explicit, even though the offline compile also blocks them |
 | `--repository_cache` | one known place for every downloaded dependency |
+| `--disk_cache` | compiled actions survive a stopped build, see above |
 | `--jobs`, `--local_resources` | memory is the limit, see section 9 |
 
 `SOURCE_DATE_EPOCH` is set in the recipe to the commit date of the source tag (1794354117,
@@ -320,29 +337,65 @@ What is in place:
 5. Tool: melange runs from a pinned image digest (`build.sh`).
 6. `SOURCE_DATE_EPOCH` fixed, no `--stamp`.
 
+7. Python's hash seed fixed for MongoDB's code generators (patch 0004).
+
 `build.sh` records three hashes in `packages/<arch>/SHA256SUMS`:
 
 | Entry | What it is | Can a rebuild match it? |
 | --- | --- | --- |
-| `<apk>:data` | melange's `datahash` from `.PKGINFO`, the sha256 of the package's data section | yes |
-| `<apk>:usr/bin/mongod` | sha256 of the binary | yes |
-| `<apk>` | sha256 of the apk file | no, it includes the signature |
+| `<arch>/<apk>:data` | melange's `datahash` from `.PKGINFO`, the sha256 of the package's data section | yes |
+| `<arch>/<apk>:usr/bin/mongod` | sha256 of the binary | yes |
+| `<arch>/<apk>` | sha256 of the apk file | no, it includes the signature |
 
-`.PKGINFO` also records the git commit of this repository, so a rebuild must use the same commit.
+The data section includes the package's SBOM, which names the commit of this repository the
+package was built from. A rebuild must use that commit to match the data hash. The `mongod` hash
+only depends on the source, the patches, the build packages and the Bazel settings.
 
-To check a published package:
+### 8.1 Result
+
+Two builds of 8.0.38-r0, each on its own GitHub hosted runner, one restoring the Bazel cache and
+one from scratch, produced identical hashes on both architectures:
+
+| Architecture | data hash | `mongod` hash |
+| --- | --- | --- |
+| x86_64 | `6a2de18a35c6413a5294b3b178ecdec5f0f8a81d9df94fe8a57837257e322a72` | `add4c84e10222b0c8049906227319e246e03f083b928eb2780756ac5eb4b696b` |
+| aarch64 | `d8cbca245f8f7c775c4ee85588456a40cb741b20fe5293161fc05396ef5ad974` | `76be84c9a1d6121d82fd569a793b54c156978397a37350e91e6df9930018cb52` |
+
+These are the hashes in the published `SHA256SUMS` of release `v8.0.38-r0`. Before patch 0004, the
+same comparison failed on the six generated functions described in section 6.4. The build
+workflow repeats the comparison when run by hand with `reproduce`.
+
+### 8.2 Checking a published package
+
+Build at the commit named in the release notes and compare:
 
 ```sh
 git clone https://github.com/Jaturu/mongodb-wolfi && cd mongodb-wolfi
-git checkout <release tag>
-./build.sh --verify <published SHA256SUMS> x86_64
+git checkout <build commit>
+gh release download v8.0.38-r0 --pattern SHA256SUMS
+./build.sh --verify SHA256SUMS x86_64
 ```
 
-**Not yet done**: two independent builds have not been compared yet, so it is not yet shown that
-the build is bit-for-bit reproducible. A build of the same source in a different directory and
-without `SOURCE_DATE_EPOCH` produced a different `mongod` hash, which has not been investigated.
-Also not yet done: the inputs archive on GHCR, build provenance attestations, and published
-releases.
+For 8.0.38-r0 the build commit is `e6069fb`, which predates the architecture prefix in
+`SHA256SUMS`. Its `build.sh` prints the hashes without comparing them, so compare those two lines
+with the published file by eye. Releases built after it are tagged at their build commit.
+
+### 8.3 Signing, provenance and publishing
+
+- CI builds sign packages with a throwaway key. Only packages that passed the smoke and release
+  tiers are re-signed with the project key, by `publish.sh`. Re-signing replaces only the
+  signature, and `publish.sh` checks that the data hash is the one the build recorded.
+- `publish.sh` builds the apk repository: each architecture's directory with the newest 5
+  releases and an `APKINDEX.tar.gz` signed with the same key. GitHub Pages serves it at
+  `https://jaturu.github.io/mongodb-wolfi`.
+- Each GitHub release carries both apks, their SBOMs, `SHA256SUMS`, the public key and the test
+  results. GitHub build provenance attestations cover the apks:
+  `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
+- The public key's sha256 is
+  `bc92fbeb8b4aaad2165fc94fe38fb9fc7b86a04bddc50deca87df1bd6976c0b4`.
+
+**Not yet done**: the inputs archive on GHCR (the exact build packages and the Bazel repository
+cache, by digest).
 
 Vulnerability scanning: the package carries CPE `cpe:2.3:a:mongodb:mongodb:<version>`, and apko
 copies it into the image SPDX SBOM. Grype matches `mongod` against NVD only when it scans that SBOM
@@ -367,7 +420,9 @@ Clean x86_64 build with `gcc-11`, 28 cores, 24 GB RAM, 8 GB swap, 2026-11-29:
 | apk | 62.6 MB compressed, 222 MB installed |
 
 Memory sets the job count, at about 1.7 GB per job. GitHub's standard hosted runners for public
-repositories (4 cores, 16 GB) fit about 3 jobs.
+repositories (4 cores, 16 GB) fit about 3 jobs. There a clean build takes about 3 hours 25 minutes
+on x86_64 and about 4 hours on aarch64, inside the 6 hour job limit. A build that restores a
+complete Bazel cache finishes in minutes.
 
 `mongod` from this build reports OpenSSL 4.0.3, links `libatomic`, `libcurl`, `libssl.so.4`,
 `libcrypto.so.4`, `libresolv`, `libstdc++`, `libm`, `libgcc_s` and `libc`, the same set as
@@ -376,17 +431,58 @@ its `.comment` section.
 
 ## 10. Tests
 
-- 119 of MongoDB's 168 unit test targets, built with the same toolchain and flags, passed. The
-  rest had not run when the run was stopped. **Not yet done**: the remaining unit tests.
-- **Not yet done**: resmoke `core`, the TLS suites (`ssl`, `ssl_x509`, `ssl_special`) and `ocsp`.
-  These matter because of the OpenSSL 4.0 patch.
-- The first trial package passed an application smoke test: Omada Software Controller 6.3.0.112
-  against an empty database and against a restored 6.2.14 dump.
+MongoDB's own tests run on every release, in three tiers listed in `test-tiers.yml`. Every tier
+runs on x86_64 and aarch64.
 
-The test shell builds as `//src/mongo/shell:mongo`, and unit tests run with
-`bazel test --test_tag_filters=mongo_unittest --build_tag_filters=mongo_unittest //src/mongo/...`.
-resmoke's Python dependencies install with `poetry install --no-root --sync` from the source tree's
-`poetry.lock`. Building `pymongo` from source there needs `CC=gcc-11`.
+| Tier | Gates | What runs |
+| --- | --- | --- |
+| smoke | the release tier | melange's package test, every unit test target, resmoke `core`, `ssl`, `ssl_x509`, `ssl_special` and `ocsp`, and a Grype and Trivy scan of the package SBOM |
+| release | publishing | `dbtest`, the three C++ integration suites, `replica_sets`, `aggregation`, `change_streams`, `core_txns`, `json_schema`, `decimal`, `auth`, `disk_wiredtiger`, `read_only`, `failpoints`, `libunwind`, `no_passthrough_with_mongod`, `parallel`, `slow1`, `replica_sets_jscore_passthrough`, `sharding_jscore_passthrough`, `mongos_test` |
+| extended | nothing, runs after publishing | `sharding`, `no_passthrough`, concurrency suites, stepdown and kill-primary passthroughs, sharded collection passthroughs. A failure opens an issue |
+
+The smoke tier targets what this build changes: the toolchain, the OpenSSL 4.0 patch, libcurl and
+the hash seed patch. Of MongoDB's 324 resmoke suite definitions, most rerun the core tests under
+another topology or fault. Suites that need enterprise features, older MongoDB versions for
+multiversion tests, mongot for search, Kafka, MongoDB's private fuzzer generator, or Windows and
+macOS are not run.
+
+For 8.0.38-r0, both gating tiers passed on both architectures. The release notes carry one line
+per suite, for example 2,750 `core` tests, 9,931 `replica_sets_jscore_passthrough` tests and all
+167 unit test targets.
+
+### 10.1 How the tests run
+
+`test.sh` runs them in a Wolfi container set up from the recipe itself: the same pinned packages,
+source, patches and Bazel settings, and the Bazel cache from the build, so only test code
+compiles. resmoke tests run against the packaged `mongod`, not a fresh build of it.
+
+- The tests run as an ordinary user. As root every permission check passes, which some tests
+  check for.
+- resmoke runs on the Python 3.11 that MongoDB's Bazel setup already downloads. Poetry fails to
+  build some of the lock file's old source-only packages, so `pip` installs resmoke's needs with
+  the lock file's versions as constraints.
+- Tests start helper programs that are built for them: the legacy `mongo` shell, `mongos`,
+  `mongotmock`, `mongobridge`, WiredTiger's `wt` tool, `dbtest` and the C++ integration tests.
+  The integration tests are found with the same Bazel query MongoDB's wrapper uses.
+- The container adds `tzdata`, `iproute2` (some auth tests look up the host's address) and a
+  writable `/data/db`.
+- The OCSP suite runs one test at a time because its tests share fixed ports.
+
+### 10.2 Known exceptions and test fixes
+
+`known-exceptions.yml` lists tests that are expected to fail for this build, each with its reason.
+`test.sh` leaves them out.
+
+| Test | Reason |
+| --- | --- |
+| `jstests/core/latch_analyzer.js`, `currentop_waiting_for_latch.js` | need latch analysis, which release builds leave out. Left out of every suite that runs core tests |
+| `jstests/ssl/ssl_ECDHE_suites.js` | expects DHE cipher suites, which Wolfi's OpenSSL configuration disables |
+| `jstests/ocsp/ocsp_malformed_staple_response.js` | OpenSSL 4.0 rejects the malformed staple during the handshake, before mongod's callback writes the log line the test waits for |
+
+`test-patches/` holds fixes to upstream tests. They change test code only and are applied by
+`test.sh`, never by the recipe. `0001` fixes `StepdownWhileRunningCoordinator`, which never saved
+its coordinator's state, so a stepdown could discard it and the test then failed depending on
+thread timing (15 of 30 runs on x86_64). With the fix it passed 120 of 120 runs.
 
 ## 11. Problems hit and their causes
 
@@ -408,11 +504,19 @@ resmoke's Python dependencies install with `poetry install --no-root --sync` fro
 | `/home/build/bazel: Permission denied` | the source tree already has a `bazel/` directory, so the binary was copied into it | install the binary under `$HOME/.wolfi/` |
 | `Failed to download repository @@platforms: download is disabled` | `bazel fetch` skips repositories that only toolchain resolution needs | fetch with `build --nobuild` |
 | Bazel server killed, `Out of memory` in kernel log | too many parallel jobs | 12 jobs on 24 GB |
+| two builds differ in six generated `parseProtected` functions | Python set order follows the random hash seed | patch 0004 |
+| `SHA256SUMS: Permission denied` | melange runs as root and creates the output directory | `build.sh` creates it first |
+| Bazel disk cache `Operation not permitted` in tests | Bazel updates timestamps of cache entries it reads, which only their owner may do | `test.sh` gives the cache to the test user |
+| melange test: `so:ld-linux...` not found, then no `/bin/sh` | the test environment has no Wolfi repository and no shell | Wolfi repository and `busybox` in the recipe's test environment |
+| time zone unit tests fail | no time zone data in the test container | add `tzdata` |
+| resmoke stops at the first failing test | its default | `--continueOnFailure` |
+| OCSP tests fail on port 8100 | they share fixed ports | run that suite one test at a time |
+| 102 `replica_sets` tests fail with `mongobridge failed to start` | the test proxy was not built | build `mongobridge` |
+| disk tests fail with `Unable to start program wt` | WiredTiger's tool was not built | build `wt` |
+| GitHub release creation returns 403 | the workflow token may not create a tag on an older commit whose workflow files differ from the default branch | tag the release commit, name the build commit in the notes |
 
 ## 12. Not yet done
 
-- aarch64 has not been built.
-- Two builds have not been compared for reproducibility.
-- The remaining unit tests and the resmoke suites have not run.
-- CI does not publish anything yet. Signing, the apk repository, releases, attestations and the
-  inputs archive come after the build is proven on hosted runners.
+- The inputs archive on GHCR.
+- A daily check for new 8.0.x tags that opens a pull request with the new version.
+- The first extended tier results for 8.0.38-r0.
