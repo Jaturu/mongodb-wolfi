@@ -119,6 +119,8 @@ PY
         opentelemetry-sdk opentelemetry-exporter-otlp-proto-common evergreen-py shrub-py curatorbin \
         GitPython structlog pydantic click inject proxy-protocol PyGithub docker mongomock pkce \
         oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt
+    # resmoke normally writes this from git, which a source tarball does not have.
+    mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
     step "resmoke suite: $WHAT"
     rc=0
     python buildscripts/resmoke.py run --suites="$WHAT" --installDir=/tmp/install/bin \
