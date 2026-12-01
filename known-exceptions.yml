@@ -1,6 +1,15 @@
 # Upstream tests that are expected to fail for this build, and why. test.sh removes these
-# from the named resmoke suites. Every entry needs a reason, and an entry should be removed
-# once the reason no longer holds.
+# from the named resmoke suites and unit test runs. Every entry needs a reason, and an entry
+# should be removed once the reason no longer holds.
+unit:
+  - test: StepdownWhileRunningCoordinator
+    target: //src/mongo/db/s:db_s_shard_server_test
+    reason: >-
+      Races with its own waiter thread. When that thread starts after the first stepdown,
+      which discards the not yet persisted coordinator, it finds no coordinator and returns
+      at once, and the test's assertion that nothing completed fails. In 30 repeated runs
+      it failed 15 times on x86_64 and none on aarch64 when run alone, and 17 and 20 times
+      with three runs in parallel. The test code is unchanged from upstream.
 resmoke:
   core:
     - test: jstests/core/latch_analyzer.js

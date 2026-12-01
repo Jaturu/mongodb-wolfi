@@ -85,9 +85,16 @@ build_flags=(--jobs="$JOBS" --local_resources=cpu="$JOBS")
 case "$KIND" in
 unit)
     step "unit tests: $WHAT"
+    # Test case names from known-exceptions.yml, skipped through a negative lookahead filter.
+    skip="$(awk '/^unit:/{u=1; next} /^[a-z]/{u=0} u && /- test:/{print $3}' /known-exceptions.yml | paste -sd'|')"
+    filter=()
+    if [ -n "$skip" ]; then
+        echo "known exceptions, not run: $skip"
+        filter=(--test_arg="--filter=^(?!(?:$skip)\$)")
+    fi
     rc=0
     # A test that fails and then passes on its retry shows as FLAKY in the summary.
-    bazel test "${build_flags[@]}" --keep_going --test_output=errors --cache_test_results=no \
+    bazel test "${build_flags[@]}" "${filter[@]}" --keep_going --test_output=errors --cache_test_results=no \
         --flaky_test_attempts=2 \
         --local_test_jobs="$JOBS" --test_tag_filters="$WHAT" --build_tag_filters="$WHAT" \
         //src/mongo/... || rc=$?
