@@ -47,7 +47,8 @@ rm -f .build.env
 out="packages/$arch"
 cp melange.rsa.pub "$out/"
 apk="$(ls "$out"/mongod-8.0-*.apk)"
-name="$(basename "$apk")"
+# Entries carry the architecture, since both architectures' packages share a file name.
+name="$arch/$(basename "$apk")"
 datahash="$(tar -xzOf "$apk" .PKGINFO 2>/dev/null | sed -n 's/^datahash = //p')"
 mongod="$(tar -xzOf "$apk" usr/bin/mongod 2>/dev/null | sha256sum | cut -d' ' -f1)"
 {

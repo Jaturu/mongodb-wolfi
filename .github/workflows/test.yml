@@ -1,44 +1,85 @@
 name: test
 
-# Tests the packages from a finished build run, so tests can be rerun without rebuilding.
+# Runs one tier from test-tiers.yml against the packages of a build run. The release
+# workflow calls it for each tier. Run it by hand to retest a build without rebuilding.
 on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: ID of the build workflow run to test
+        description: ID of the workflow run that built the packages
         required: true
         type: string
-      only:
-        description: Run only this group of jobs
+      tier:
+        description: Tier from test-tiers.yml, or repeat for one unit test many times
         type: choice
-        options: [all, melange-test, unit, resmoke, scan, repeat]
-        default: all
+        options: [smoke, release, extended, repeat]
+        default: smoke
       repeat_test:
         description: 'For "repeat" only: <bazel target> <suite> <test> <runs>'
         type: string
         default: //src/mongo/db/s:db_s_shard_server_test ShardingDDLCoordinatorServiceTest StepdownWhileRunningCoordinator 30
+  workflow_call:
+    inputs:
+      build_run_id:
+        description: Run that built the packages, the calling run when empty
+        type: string
+        default: ""
+      tier:
+        type: string
+        required: true
+      repeat_test:
+        type: string
+        default: ""
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  # The recipe and patches of the commit that build ran, so the tests use its exact inputs.
+  # The build's commit, so tests use its recipe and patches, and the tier's job lists.
   setup:
     runs-on: ubuntu-24.04
     outputs:
+      run: ${{ steps.run.outputs.run }}
       sha: ${{ steps.run.outputs.sha }}
+      unit: ${{ steps.tier.outputs.unit }}
+      melange_test: ${{ steps.tier.outputs.melange_test }}
+      scan: ${{ steps.tier.outputs.scan }}
+      resmoke: ${{ steps.tier.outputs.resmoke }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.build_run_id }}
         run: |
-          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+          if [ -n "$RUN_ID" ]; then
+            echo "run=$RUN_ID" >> "$GITHUB_OUTPUT"
+            echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: tier
+        env:
+          TIER: ${{ inputs.tier }}
+        run: |
+          for key in unit melange_test scan; do
+            echo "$key=$(yq ".$TIER.$key // false" test-tiers.yml)" >> "$GITHUB_OUTPUT"
+          done
+          resmoke="$(yq -o=json -I=0 ".$TIER.resmoke // []" test-tiers.yml | jq -c '[.[] as $s
+            | ({arch: "x86_64", runner: "ubuntu-24.04"}, {arch: "aarch64", runner: "ubuntu-24.04-arm"})
+            | . + {suites: $s}]')"
+          echo "resmoke=$resmoke" >> "$GITHUB_OUTPUT"
+          echo "$resmoke" | jq .
 
   melange-test:
     needs: setup
-    if: ${{ inputs.only == 'all' || inputs.only == 'melange-test' }}
+    if: ${{ needs.setup.outputs.melange_test == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,11 +100,12 @@ jobs:
         with:
           name: mongod-${{ matrix.arch }}-build
           path: packages/${{ matrix.arch }}
-          run-id: ${{ inputs.build_run_id }}
+          run-id: ${{ needs.setup.outputs.run }}
           github-token: ${{ github.token }}
 
-      # The signature comes from that run's throwaway key. Only the package is under test.
+      # Built packages carry a throwaway signature. Only the package is under test.
       - name: melange test
+        id: test
         env:
           ARCH: ${{ matrix.arch }}
         run: |
@@ -72,9 +114,25 @@ jobs:
             test mongod-8.0.yaml mongod-8.0 --arch "$ARCH" --repository-append /work/packages \
             --ignore-signatures --runner bubblewrap
 
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          ARCH: ${{ matrix.arch }}
+          OUTCOME: ${{ steps.test.outcome }}
+        run: |
+          mkdir -p test-results
+          printf 'melange test\tstart, connect, shut down\t%s\t%s\n' "$ARCH" "$OUTCOME" > test-results/summary.tsv
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: results-${{ inputs.tier }}-melange-${{ matrix.arch }}
+          path: test-results/summary.tsv
+          retention-days: 30
+
   unit:
     needs: setup
-    if: ${{ inputs.only == 'all' || inputs.only == 'unit' }}
+    if: ${{ needs.setup.outputs.unit == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,25 +187,27 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ failure() }}
         with:
-          name: unit-logs-${{ matrix.arch }}-${{ strategy.job-index }}
+          name: unit-logs-${{ inputs.tier }}-${{ matrix.arch }}-${{ strategy.job-index }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: results-${{ inputs.tier }}-unit-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: test-results/summary.tsv
+          if-no-files-found: ignore
+          retention-days: 30
+
   resmoke:
     needs: setup
-    if: ${{ inputs.only == 'all' || inputs.only == 'resmoke' }}
+    if: ${{ needs.setup.outputs.resmoke != '[]' && needs.setup.outputs.resmoke != '' }}
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
-        suite: [core, ssl, ssl_x509, ssl_special, ocsp]
-        include:
-          - arch: x86_64
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
-    name: resmoke ${{ matrix.suite }} (${{ matrix.arch }})
+        include: ${{ fromJSON(needs.setup.outputs.resmoke) }}
+    name: resmoke ${{ matrix.suites }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 355
     steps:
@@ -170,10 +230,10 @@ jobs:
         with:
           name: mongod-${{ matrix.arch }}-build
           path: packages/${{ matrix.arch }}
-          run-id: ${{ inputs.build_run_id }}
+          run-id: ${{ needs.setup.outputs.run }}
           github-token: ${{ github.token }}
 
-      # The build's Bazel cache, so the test shell and mongos only link.
+      # The build's Bazel cache, so the test programs mostly link.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
@@ -185,23 +245,37 @@ jobs:
       - name: resmoke
         env:
           ARCH: ${{ matrix.arch }}
-          SUITE: ${{ matrix.suite }}
+          SUITES: ${{ matrix.suites }}
           RECIPE_DIR: build-src
           MONGO_JOBS: "3"
-        run: ./test.sh resmoke "$SUITE" "$ARCH"
+        run: ./test.sh resmoke "$SUITES" "$ARCH"
+
+      - id: name
+        if: ${{ always() }}
+        env:
+          SUITES: ${{ matrix.suites }}
+        run: echo "name=$(echo "$SUITES" | cut -d, -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ always() }}
         with:
-          name: resmoke-${{ matrix.suite }}-${{ matrix.arch }}
+          name: resmoke-${{ inputs.tier }}-${{ steps.name.outputs.name }}-${{ matrix.arch }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: results-${{ inputs.tier }}-resmoke-${{ steps.name.outputs.name }}-${{ matrix.arch }}
+          path: test-results/summary.tsv
+          if-no-files-found: ignore
+          retention-days: 30
+
   # Grype matches mongod against NVD through the CPE in the package's own SBOM.
   scan:
     needs: setup
-    if: ${{ inputs.only == 'all' || inputs.only == 'scan' }}
+    if: ${{ needs.setup.outputs.scan == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -213,22 +287,40 @@ jobs:
         with:
           name: mongod-${{ matrix.arch }}-build
           path: packages
-          run-id: ${{ inputs.build_run_id }}
+          run-id: ${{ needs.setup.outputs.run }}
           github-token: ${{ github.token }}
 
       - name: Grype and Trivy on the package SBOM
+        id: scan
         run: |
-          mkdir sbom
+          mkdir -p sbom test-results
           tar -xzf packages/mongod-8.0-*.apk -C sbom --wildcards 'var/lib/db/sbom/*.spdx.json' 2>/dev/null
-          f=$(ls sbom/var/lib/db/sbom/*.spdx.json)
+          f="$(basename "$(ls sbom/var/lib/db/sbom/*.spdx.json)")"
           docker run --rm -v "$PWD/sbom":/sbom --entrypoint sh \
             ghcr.io/jaturu/scanners@sha256:e05448744b8343e813c085ca3753e132b9a9da81d1aae0fa80debc7011d5a1ef \
-            -c "grype sbom:/sbom/var/lib/db/sbom/$(basename "$f") && trivy sbom /sbom/var/lib/db/sbom/$(basename "$f")"
+            -c "grype sbom:/sbom/var/lib/db/sbom/$f && trivy sbom /sbom/var/lib/db/sbom/$f" | tee test-results/scan.txt
+
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          ARCH: ${{ matrix.arch }}
+          OUTCOME: ${{ steps.scan.outcome }}
+        run: |
+          mkdir -p test-results
+          printf 'scan\tGrype and Trivy on the SBOM\t%s\t%s, findings in the scan report\n' "$ARCH" "$OUTCOME" \
+            > test-results/summary.tsv
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: results-${{ inputs.tier }}-scan-${{ matrix.arch }}
+          path: test-results/
+          retention-days: 30
 
   # One unit test many times, alone and in parallel, to tell a timing problem from a real bug.
   repeat:
     needs: setup
-    if: ${{ inputs.only == 'repeat' }}
+    if: ${{ inputs.tier == 'repeat' }}
     strategy:
       fail-fast: false
       matrix:

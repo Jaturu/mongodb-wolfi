@@ -1,11 +1,24 @@
 name: build
 
-# Build-only for now: no signing key, no publishing.
+# Builds the packages, signed with a throwaway key. The release workflow calls it and signs
+# what passes the tests. Run it by hand with reproduce to check reproducibility.
 on:
   workflow_dispatch:
     inputs:
       clean:
         description: Build without restoring or saving the Bazel cache
+        type: boolean
+        default: false
+      reproduce:
+        description: Also build a second time from scratch and compare the hashes
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      clean:
+        type: boolean
+        default: false
+      reproduce:
         type: boolean
         default: false
 
@@ -18,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        # A second, always clean build on another runner, compared in the next job.
-        role: [build, rebuild]
+        # With reproduce, a second clean build on another runner, compared in the next job.
+        role: ${{ fromJSON(inputs.reproduce && '["build", "rebuild"]' || '["build"]') }}
         include:
           - arch: x86_64
             runner: ubuntu-24.04
@@ -80,7 +93,7 @@ jobs:
   # The package's data section and mongod must be byte for byte the same in both builds.
   compare:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.reproduce }}
     strategy:
       fail-fast: false
       matrix:

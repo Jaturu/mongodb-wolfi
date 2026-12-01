@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs MongoDB's own tests against a build, in a Wolfi container set up like the recipe.
 # Usage: ./test.sh unit "<bazel test tags>" <arch>
-#        ./test.sh resmoke <suite> <arch>        (needs packages/<arch>/mongod-8.0-*.apk)
+#        ./test.sh resmoke <suite[,suite...]> <arch>   (needs packages/<arch>/mongod-8.0-*.apk)
 #        ./test.sh repeat "<target> <suite> <test> <runs>" <arch>   (one unit test, many runs)
 # RECIPE_DIR (default .) holds the recipe and patches of the build under test.
 set -euo pipefail
@@ -104,8 +104,14 @@ unit)
     bazel test "${build_flags[@]}" "${filter[@]}" --keep_going --test_output=errors --cache_test_results=no \
         --flaky_test_attempts=2 \
         --local_test_jobs="$JOBS" --test_tag_filters="$WHAT" --build_tag_filters="$WHAT" \
-        //src/mongo/... || rc=$?
+        //src/mongo/... 2>&1 | tee /tmp/unit.log || rc=$?
     cp -rL bazel-testlogs /results/testlogs 2>/dev/null || true
+    # One line for the release's test report: targets passed, flaky and failed.
+    passed="$(grep -cE '^//.* PASSED in' /tmp/unit.log || true)"
+    flaky="$(grep -cE '^//.* FLAKY,' /tmp/unit.log || true)"
+    failed="$(grep -cE '^//.* (FAILED|TIMEOUT|NO STATUS)' /tmp/unit.log || true)"
+    printf 'unit\t%s\t%s\t%s targets passed, %s flaky, %s failed\n' "$WHAT" "$ARCH" \
+        "$passed" "$flaky" "$failed" > /results/summary.tsv
     exit "$rc"
     ;;
 repeat)
@@ -123,11 +129,34 @@ repeat)
     exit "$rc"
     ;;
 resmoke)
+    # WHAT is one suite or a comma separated list, run one after another.
+    suites="${WHAT//,/ }"
     step "building the test shell and mongos"
     bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
     cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos /tmp/install/bin/
+    extra_args=()
+    case " $suites " in *" dbtest "*)
+        step "building dbtest"
+        bazel build "${build_flags[@]}" //src/mongo/dbtests:dbtest
+        cp -L bazel-bin/src/mongo/dbtests/dbtest /tmp/install/bin/
+        extra_args+=(--dbtest=/tmp/install/bin/dbtest)
+        ;;
+    esac
+    case " $suites " in *" integration_tests_"*)
+        # Found the way MongoDB's Bazel wrapper finds them, keeping those this build supports.
+        step "building the C++ integration tests"
+        bazel cquery "kind(extract_debuginfo_test, attr(tags, '\\bmongo_integration_test\\b', //src/...))" \
+            --output=starlark --starlark:file=bazel/wrapper_hook/target_compatable.cquery \
+            | awk '$2 == "True" {sub(/^@+/, "", $1); print $1}' > /tmp/integration_labels.txt
+        mapfile -t labels < /tmp/integration_labels.txt
+        [ "${#labels[@]}" -gt 0 ] || { echo "no integration tests found" >&2; exit 1; }
+        bazel build "${build_flags[@]}" "${labels[@]}"
+        sed 's#^//#bazel-bin/#; s#:#/#' /tmp/integration_labels.txt > /tmp/integration_tests.txt
+        while read -r t; do [ -x "$t" ] || { echo "missing $t" >&2; exit 1; }; done < /tmp/integration_tests.txt
+        ;;
+    esac
     # MongoDB's own Python 3.11, which Bazel already fetched. Poetry fails to build some of
     # the lock's old source-only packages, so pip installs resmoke's needs at the lock's versions.
     step "resmoke's Python environment"
@@ -157,29 +186,42 @@ PY
         cryptography==36.0.2 pyOpenSSL==22.0.0
     # resmoke normally writes this from git, which a source tarball does not have.
     mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
-    # The OCSP tests share fixed ports, such as 8100 for the mock responder, so they run one at a time.
-    resmoke_jobs="$JOBS"
-    [ "$WHAT" != ocsp ] || resmoke_jobs=1
-    # A copy of the suite without the tests listed in known-exceptions.yml.
-    SUITE="$WHAT" python - <<'PY'
+    rc=0
+    : > /results/summary.tsv
+    for suite in $suites; do
+        # The OCSP tests share fixed ports, such as 8100 for the mock responder, so they run one at a time.
+        resmoke_jobs="$JOBS"
+        [ "$suite" != ocsp ] || resmoke_jobs=1
+        # A copy of the suite without the tests listed in known-exceptions.yml.
+        SUITE="$suite" python - <<'PY'
 import os, yaml
 suite = os.environ["SUITE"]
 cfg = yaml.safe_load(open(f"buildscripts/resmokeconfig/suites/{suite}.yml"))
 skip = [e["test"] for e in (yaml.safe_load(open("/known-exceptions.yml"))["resmoke"].get(suite) or [])]
-excluded = cfg["selector"].setdefault("exclude_files", []) or []
-cfg["selector"]["exclude_files"] = excluded + skip
+selector = cfg.setdefault("selector", {}) or {}
+cfg["selector"] = selector
+if skip:
+    selector["exclude_files"] = (selector.get("exclude_files") or []) + skip
+# The upstream list comes from install rules this build does not use, see test.sh.
+if suite.startswith("integration_tests_"):
+    selector["root"] = "/tmp/integration_tests.txt"
 for t in skip:
     print(f"known exception, not run: {t}")
 os.makedirs("/tmp/suites", exist_ok=True)
 yaml.safe_dump(cfg, open(f"/tmp/suites/{suite}.yml", "w"), sort_keys=False)
 PY
-    step "resmoke suite: $WHAT"
-    rc=0
-    python buildscripts/resmoke.py run --suites="/tmp/suites/$WHAT.yml" --installDir=/tmp/install/bin \
-        --jobs="$resmoke_jobs" --continueOnFailure --reportFile=/results/report.json || rc=$?
+        step "resmoke suite: $suite"
+        python buildscripts/resmoke.py run --suites="/tmp/suites/$suite.yml" --installDir=/tmp/install/bin \
+            "${extra_args[@]}" --jobs="$resmoke_jobs" --continueOnFailure \
+            --reportFile="/results/$suite.json" 2>&1 | tee "/tmp/resmoke-$suite.log" || rc=1
+        # resmoke's own summary line, for the release's test report.
+        line="$(grep -m1 -oE "Summary of $suite suite: .*" "/tmp/resmoke-$suite.log" | sed 's/^Summary of [^:]*: //')"
+        printf 'resmoke\t%s\t%s\t%s\n' "$suite" "$ARCH" "${line:-no summary, the suite did not finish}" \
+            >> /results/summary.tsv
+    done
     exit "$rc"
     ;;
 esac
 USER
-exec su build -s /bin/bash -c "HOME=$HOME KIND='$KIND' WHAT='$WHAT' JOBS='$JOBS' bash /tmp/as-build.sh"
+exec su build -s /bin/bash -c "HOME=$HOME KIND='$KIND' WHAT='$WHAT' ARCH='$ARCH' JOBS='$JOBS' bash /tmp/as-build.sh"
 INNER

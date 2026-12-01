@@ -1,0 +1,32 @@
+# Which upstream tests run in each tier. Every tier runs on x86_64 and aarch64.
+# smoke gates the release tier, the release tier gates publishing, and extended runs
+# after publishing without gating it. Each resmoke entry is one job, running its
+# comma separated suites one after another. Unit tests run as MongoDB's eight groups.
+smoke:
+  unit: true
+  melange_test: true
+  scan: true
+  resmoke:
+    - core
+    - ssl,ssl_x509,ssl_special
+    - ocsp
+release:
+  resmoke:
+    - dbtest
+    - integration_tests_standalone,integration_tests_replset,integration_tests_sharded
+    - replica_sets
+    - aggregation,change_streams,core_txns,json_schema,decimal
+    - auth,disk_wiredtiger,read_only,failpoints,libunwind
+    - no_passthrough_with_mongod,parallel,slow1
+    - replica_sets_jscore_passthrough
+    - sharding_jscore_passthrough,mongos_test
+extended:
+  resmoke:
+    - sharding
+    - no_passthrough
+    - concurrency,concurrency_replication
+    - concurrency_sharded_replication
+    - replica_sets_multi_stmt_txn_stepdown_jscore_passthrough
+    - replica_sets_terminate_primary_jscore_passthrough
+    - sharded_collections_jscore_passthrough
+    - sharding_jscore_passthrough_with_balancer
