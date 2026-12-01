@@ -1,7 +1,8 @@
 name: release
 
-# Build, smoke tier, release tier, then sign and publish, then the images. The extended
-# tier runs after publishing and opens an issue if it fails, without holding the release back.
+# Build, smoke tier, release tier, then sign and publish. The extended tier runs after
+# publishing and opens an issue if it fails, without holding the release back.
+# Images are built in mongodb-wolfi-docker from the published apk repository.
 on:
   workflow_dispatch:
     inputs:
@@ -127,17 +128,6 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
-
-  images:
-    needs: [publish, pages]
-    if: ${{ !cancelled() && needs.pages.result == 'success' }}
-    permissions:
-      contents: write
-      packages: write
-      id-token: write
-    uses: ./.github/workflows/images.yml
-    with:
-      version: ${{ needs.publish.outputs.version }}
 
   extended:
     needs: pages

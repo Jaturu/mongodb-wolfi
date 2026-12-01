@@ -17,6 +17,5 @@ sbom*
 *.dump
 test-results/
 work/
-work-images/
 dist/
 site/

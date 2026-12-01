@@ -1,8 +1,8 @@
 # mongodb-wolfi
 
 MongoDB 8.0 (`mongod` only) built from source as a [Wolfi](https://wolfi.dev) apk with
-[melange](https://github.com/chainguard-dev/melange). The container image and Helm chart that use
-this package live in a separate repository.
+[melange](https://github.com/chainguard-dev/melange). Container images and a Helm chart that use
+this package live in [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
 
 MongoDB publishes no musl or Alpine build, and the official `mongo` image carries the shell, the
 database tools and an Ubuntu base. This package carries `mongod` alone, built with Wolfi's `gcc-11`
