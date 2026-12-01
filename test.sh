@@ -133,16 +133,19 @@ repeat)
 resmoke)
     # WHAT is one suite or a comma separated list, run one after another.
     suites="${WHAT//,/ }"
-    # Tests also start mongotmock, a stand-in for the search server, and mongobridge, a proxy
-    # that the replication tests use to cut and restore links between nodes.
-    step "building the test shell, mongos, mongotmock and mongobridge"
+    # Tests also start mongotmock, a stand-in for the search server, mongobridge, a proxy the
+    # replication tests use to cut links between nodes, and wt, WiredTiger's own tool.
+    step "building the test shell, mongos, mongotmock, mongobridge and wt"
     bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos \
-        //src/mongo/db/query/search/mongotmock:mongotmock //src/mongo/tools/mongobridge_tool:mongobridge
+        //src/mongo/db/query/search/mongotmock:mongotmock //src/mongo/tools/mongobridge_tool:mongobridge \
+        //src/third_party/wiredtiger:wt
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
     cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos \
         bazel-bin/src/mongo/db/query/search/mongotmock/mongotmock \
-        bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge /tmp/install/bin/
+        bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge \
+        bazel-bin/src/third_party/wiredtiger/wt /tmp/install/bin/
+    export PATH="/tmp/install/bin:$PATH"
     extra_args=()
     case " $suites " in *" dbtest "*)
         step "building dbtest"
