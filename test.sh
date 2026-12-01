@@ -41,6 +41,7 @@ docker run --rm -i \
     -v "$PWD/.cache/test.bazelrc":/tmp/wolfi.bazelrc.in:ro \
     -v "$PWD/packages":/packages:ro \
     -v "$PWD/test-results":/results \
+    -v "$PWD/known-exceptions.yml":/known-exceptions.yml:ro \
     -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
@@ -130,9 +131,22 @@ PY
     # The OCSP tests share fixed ports, such as 8100 for the mock responder, so they run one at a time.
     resmoke_jobs="$JOBS"
     [ "$WHAT" != ocsp ] || resmoke_jobs=1
+    # A copy of the suite without the tests listed in known-exceptions.yml.
+    SUITE="$WHAT" python - <<'PY'
+import os, yaml
+suite = os.environ["SUITE"]
+cfg = yaml.safe_load(open(f"buildscripts/resmokeconfig/suites/{suite}.yml"))
+skip = [e["test"] for e in (yaml.safe_load(open("/known-exceptions.yml"))["resmoke"].get(suite) or [])]
+excluded = cfg["selector"].setdefault("exclude_files", []) or []
+cfg["selector"]["exclude_files"] = excluded + skip
+for t in skip:
+    print(f"known exception, not run: {t}")
+os.makedirs("/tmp/suites", exist_ok=True)
+yaml.safe_dump(cfg, open(f"/tmp/suites/{suite}.yml", "w"), sort_keys=False)
+PY
     step "resmoke suite: $WHAT"
     rc=0
-    python buildscripts/resmoke.py run --suites="$WHAT" --installDir=/tmp/install/bin \
+    python buildscripts/resmoke.py run --suites="/tmp/suites/$WHAT.yml" --installDir=/tmp/install/bin \
         --jobs="$resmoke_jobs" --continueOnFailure --reportFile=/results/report.json || rc=$?
     exit "$rc"
     ;;
