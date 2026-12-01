@@ -43,6 +43,7 @@ docker run --rm -i \
     -v "$PWD/packages":/packages:ro \
     -v "$PWD/test-results":/results \
     -v "$PWD/known-exceptions.yml":/known-exceptions.yml:ro \
+    -v "$PWD/test-patches":/test-patches:ro \
     -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
@@ -64,6 +65,12 @@ wget -q -O "$HOME/.wolfi/bazel" "$BAZEL_URL"
 echo "$BAZEL_SHA  $HOME/.wolfi/bazel" | sha256sum -c -
 chmod 755 "$HOME/.wolfi/bazel"
 for p in $PATCHES; do patch -p1 -s < "/patches/$p"; done
+# Fixes to upstream tests only. mongod's own sources stay as the recipe builds them.
+for p in /test-patches/*.patch; do
+    [ -e "$p" ] || continue
+    step "test patch $(basename "$p")"
+    patch -p1 -s < "$p"
+done
 eval "cat <<EOF
 $(cat /tmp/wolfi.bazelrc.in)
 EOF" > .bazelrc.wolfi
