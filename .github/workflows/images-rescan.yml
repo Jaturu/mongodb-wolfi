@@ -1,0 +1,40 @@
+name: images rescan
+
+# Images are never rebuilt on a schedule. This rescans the newest ones against today's
+# vulnerability data and opens an issue when a fixable High or Critical finding appears,
+# which is the signal for an exception rebuild with the images workflow.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Grype on the newest images
+        id: scan
+        run: |
+          rc=0
+          for tag in 8.0 8.0-dev; do
+            echo "## ghcr.io/jaturu/mongod:$tag" | tee -a report.md
+            docker run --rm --entrypoint grype \
+              ghcr.io/jaturu/scanners@sha256:e05448744b8343e813c085ca3753e132b9a9da81d1aae0fa80debc7011d5a1ef \
+              "ghcr.io/jaturu/mongod:$tag" --only-fixed --fail-on high 2>&1 | tee -a report.md || rc=1
+          done
+          exit "$rc"
+
+      - name: Open an issue
+        if: ${{ failure() && steps.scan.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Fixable High or Critical findings in the mongod images"
+          open="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number --jq length)"
+          if [ "$open" = 0 ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file report.md
+          fi
