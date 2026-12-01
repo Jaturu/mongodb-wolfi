@@ -1,3 +1,8 @@
+StepdownWhileRunningCoordinator never saved its coordinator's state document, so the first
+stepdown discarded the coordinator and the waiter thread could finish, failing the test
+depending on thread timing. Starting an operation saves the document, so the coordinator
+is recovered after each stepup as the test intends. Test code only.
+
 --- a/src/mongo/db/s/sharding_ddl_coordinator_service_test.cpp
 +++ b/src/mongo/db/s/sharding_ddl_coordinator_service_test.cpp
 @@ -43,6 +43,7 @@
