@@ -109,7 +109,8 @@ import tomllib
 from pip._vendor.packaging.version import Version
 best = {}
 for p in tomllib.load(open("poetry.lock", "rb"))["package"]:
-    if p.get("source", {}).get("type") == "url":
+    # These two have one version per platform. The x86_64 and arm64 pair is pinned below.
+    if p.get("source", {}).get("type") == "url" or p["name"] in ("cryptography", "pyopenssl"):
         continue
     v = Version(p["version"])
     if p["name"] not in best or v > best[p["name"]]:
@@ -122,7 +123,8 @@ PY
         flask Werkzeug jinja2 mock distro dnspython retry pyzstd packaging opentelemetry-api \
         opentelemetry-sdk opentelemetry-exporter-otlp-proto-common evergreen-py shrub-py curatorbin \
         GitPython structlog pydantic click inject proxy-protocol PyGithub docker mongomock pkce \
-        oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt
+        oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt \
+        cryptography==36.0.2 pyOpenSSL==22.0.0
     # resmoke normally writes this from git, which a source tarball does not have.
     mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
     # The OCSP tests share fixed ports, such as 8100 for the mock responder, so they run one at a time.
