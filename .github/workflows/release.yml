@@ -90,7 +90,7 @@ jobs:
           # Every smoke and release tier job of that run passed or was not needed.
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$TESTS_RUN/jobs?filter=latest" \
             --jq '.jobs[]|select(.name|test("^(smoke|release-tests) / "))|.conclusion' | sort | uniq -c | tee counts
-          ! grep -vE ' (success|skipped)$' counts
+          if grep -vE ' (success|skipped)$' counts; then exit 1; fi
           grep -q ' success$' counts
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
