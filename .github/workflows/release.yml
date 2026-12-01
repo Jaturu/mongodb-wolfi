@@ -49,6 +49,10 @@ jobs:
     # A reused test run must have passed both tiers, which the first step checks.
     if: ${{ !cancelled() && (needs.release-tests.result == 'success' || inputs.tests_run_id != '') }}
     runs-on: ubuntu-24.04
+    # Shares the apk repository with mongosh.yml, so the two never publish at the same time.
+    concurrency:
+      group: apk-repository
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read

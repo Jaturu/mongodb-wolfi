@@ -14,11 +14,6 @@ permissions:
   contents: read
   actions: read
 
-# Shares the apk repository with release.yml, so the two never publish at the same time.
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   build:
     if: ${{ inputs.build_run_id == '' }}
@@ -103,6 +98,10 @@ jobs:
     needs: test
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
+    # Shares the apk repository with release.yml, so the two never publish at the same time.
+    concurrency:
+      group: apk-repository
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
