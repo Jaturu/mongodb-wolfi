@@ -2,14 +2,15 @@
 # Runs MongoDB's own tests against a build, in a Wolfi container set up like the recipe.
 # Usage: ./test.sh unit "<bazel test tags>" <arch>
 #        ./test.sh resmoke <suite> <arch>        (needs packages/<arch>/mongod-8.0-*.apk)
+#        ./test.sh repeat "<target> <suite> <test> <runs>" <arch>   (one unit test, many runs)
 # RECIPE_DIR (default .) holds the recipe and patches of the build under test.
 set -euo pipefail
 
 WOLFI=cgr.dev/chainguard/wolfi-base@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7
 
-[ $# -eq 3 ] || { echo "usage: $0 unit <tags> <arch> | resmoke <suite> <arch>" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: $0 unit|resmoke|repeat <what> <arch>" >&2; exit 2; }
 kind="$1" what="$2" arch="$3"
-case "$kind" in unit|resmoke) ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
+case "$kind" in unit|resmoke|repeat) ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
 case "$arch" in x86_64) barch=x86_64 darch=amd64 ;; aarch64) barch=arm64 darch=arm64 ;; *) echo "bad arch: $arch" >&2; exit 2 ;; esac
 
 cd "$(dirname "$0")"
@@ -91,6 +92,20 @@ unit)
         --local_test_jobs="$JOBS" --test_tag_filters="$WHAT" --build_tag_filters="$WHAT" \
         //src/mongo/... || rc=$?
     cp -rL bazel-testlogs /results/testlogs 2>/dev/null || true
+    exit "$rc"
+    ;;
+repeat)
+    # One unit test, run alone and then with other runs in parallel, to tell timing from bugs.
+    read -r target suite name runs <<< "$WHAT"
+    rc=0
+    for parallel in 1 "$JOBS"; do
+        step "repeat: $suite/$name, $runs runs, $parallel at a time"
+        bazel test "${build_flags[@]}" --keep_going --test_output=summary --cache_test_results=no \
+            --runs_per_test="$runs" --local_test_jobs="$parallel" \
+            --test_arg=--suite="$suite" --test_arg=--filter="^$name\$" "$target" || rc=$?
+        mkdir -p "/results/parallel-$parallel"
+        cp -rL bazel-testlogs/. "/results/parallel-$parallel/" 2>/dev/null || true
+    done
     exit "$rc"
     ;;
 resmoke)
