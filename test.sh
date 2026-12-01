@@ -69,8 +69,8 @@ if [ "$KIND" = resmoke ]; then
     step "installing the packaged mongod"
     apk add -q --no-cache --allow-untrusted /packages/"$ARCH"/mongod-8.0-*.apk
 fi
-chown -R build:build "$HOME" /results
-chmod -R a+rwX /var/cache/melange
+# Bazel updates the timestamps of cache entries it reads, which only their owner may do.
+chown -R build:build "$HOME" /results /var/cache/melange
 
 cat > /tmp/as-build.sh <<'USER'
 set -euo pipefail
