@@ -515,7 +515,35 @@ thread timing (15 of 30 runs on x86_64). With the fix it passed 120 of 120 runs.
 | disk tests fail with `Unable to start program wt` | WiredTiger's tool was not built | build `wt` |
 | GitHub release creation returns 403 | the workflow token may not create a tag on an older commit whose workflow files differ from the default branch | tag the release commit, name the build commit in the notes |
 
-## 12. Not yet done
+## 12. mongosh
+
+The MongoDB Shell is packaged here too, as `mongosh` (recipe `mongosh.yaml`), because Wolfi has
+no package for it. MongoDB's database tools need nothing from this project: Wolfi packages them
+as `mongo-tools`.
+
+- Source: the GitHub archive of the release tag's commit, pinned by sha256. Every build package
+  is pinned, as for mongod. `npm ci` installs exactly what the source's `package-lock.json`
+  lists, each package checked against its integrity hash, and the native modules compile from
+  source instead of using prebuilt downloads.
+- The package holds the webpack bundle of the command line shell that MongoDB's own release
+  binaries are made from, and the three native modules the bundle loads (Kerberos, DNS lookup
+  and machine ID). It runs on Wolfi's Node.js 24. That is 16.6 MB installed. The full set of
+  installed npm packages would be about 575 MB, because the source repository also builds the
+  browser and desktop versions.
+- The Kerberos module opens `libgssapi_krb5` at run time, so `krb5-libs` is a declared
+  dependency rather than one melange finds.
+- Client-side field level encryption and Queryable Encryption are not included. Their module
+  needs libmongocrypt, which Wolfi does not package, and adding it would mean a third package to
+  build and maintain for a feature rarely used from the shell.
+- `test-mongosh.sh` runs mongosh's own `--smokeTests`, then inserts, indexes, aggregates and
+  reads server status against the published mongod 8.0 image. One smoke test is a known
+  exception: `--tlsFIPSMode` neither enables FIPS mode nor fails on Wolfi's Node.js, because
+  Wolfi's free packages have no FIPS validated OpenSSL provider.
+- `mongosh.yml` builds both architectures in about 10 minutes, tests them, signs them and
+  publishes release `mongosh-v<version>` into the same apk repository. Those releases are never
+  marked as GitHub's latest release, which stays the newest mongod.
+
+## 13. Not yet done
 
 - The inputs archive on GHCR.
 - A daily check for new 8.0.x tags that opens a pull request with the new version.

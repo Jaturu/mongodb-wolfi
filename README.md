@@ -1,9 +1,10 @@
 # mongodb-wolfi
 
-MongoDB 8.0 (`mongod` only) built from source as a [Wolfi](https://wolfi.dev) apk with
-[melange](https://github.com/chainguard-dev/melange), tested with MongoDB's own test suites on
-every release, and published as a signed apk repository. Container images and a Helm chart that
-use this package live in [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
+MongoDB 8.0 (`mongod`) and the MongoDB Shell (`mongosh`) built from source as
+[Wolfi](https://wolfi.dev) apks with [melange](https://github.com/chainguard-dev/melange), tested
+with MongoDB's own tests on every release, and published as a signed apk repository. Container
+images and a Helm chart that use these packages live in
+[mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
 
 MongoDB publishes no Wolfi build, and the official `mongo` image carries the shell, the database
 tools and an Ubuntu base. This package carries `mongod` alone, built with Wolfi's `gcc-11` and
@@ -21,6 +22,9 @@ ADD https://jaturu.github.io/mongodb-wolfi/mongodb-wolfi.rsa.pub /etc/apk/keys/
 RUN echo https://jaturu.github.io/mongodb-wolfi >> /etc/apk/repositories && apk add --no-cache mongod-8.0
 ```
 
+`apk add mongosh` installs the shell the same way. MongoDB's database tools (mongodump,
+mongorestore and the rest) are already in Wolfi as `mongo-tools`.
+
 The key's sha256 is `bc92fbeb8b4aaad2165fc94fe38fb9fc7b86a04bddc50deca87df1bd6976c0b4`. With
 apko, add the repository URL and the key to `contents.repositories` and `contents.keyring`.
 
@@ -32,16 +36,18 @@ provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 
 | Path | Purpose |
 | --- | --- |
-| `mongod-8.0.yaml` | melange recipe |
+| `mongod-8.0.yaml` | melange recipe for mongod |
 | `mongod-8.0/*.patch` | the four patches the build needs on Wolfi |
-| `build.sh` | builds the package exactly as CI does and records its hashes |
-| `test.sh` | runs MongoDB's unit tests and resmoke suites against a build |
+| `mongosh.yaml` | melange recipe for mongosh |
+| `build.sh` | builds a package exactly as CI does and records its hashes, `--package mongosh` for the shell |
+| `test.sh` | runs MongoDB's unit tests and resmoke suites against a mongod build |
+| `test-mongosh.sh` | runs mongosh's own smoke tests and uses it against mongod 8.0 |
 | `test-tiers.yml` | which tests run in the smoke, release and extended tiers |
 | `known-exceptions.yml` | tests expected to fail for this build, each with its reason |
 | `test-patches/` | fixes to upstream tests, applied only when testing |
 | `publish.sh` | signs tested packages and lays out the release and apk repository |
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
-| `.github/workflows/` | `release.yml` builds, tests and publishes. `build.yml` and `test.yml` also run alone |
+| `.github/workflows/` | `release.yml` builds, tests and publishes mongod, `mongosh.yml` does the same for mongosh. `build.yml` and `test.yml` also run alone |
 
 ## Build it
 
