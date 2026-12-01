@@ -133,14 +133,16 @@ repeat)
 resmoke)
     # WHAT is one suite or a comma separated list, run one after another.
     suites="${WHAT//,/ }"
-    # The auth tests also start mongotmock, a stand-in for the search server.
-    step "building the test shell, mongos and mongotmock"
+    # Tests also start mongotmock, a stand-in for the search server, and mongobridge, a proxy
+    # that the replication tests use to cut and restore links between nodes.
+    step "building the test shell, mongos, mongotmock and mongobridge"
     bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos \
-        //src/mongo/db/query/search/mongotmock:mongotmock
+        //src/mongo/db/query/search/mongotmock:mongotmock //src/mongo/tools/mongobridge_tool:mongobridge
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
     cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos \
-        bazel-bin/src/mongo/db/query/search/mongotmock/mongotmock /tmp/install/bin/
+        bazel-bin/src/mongo/db/query/search/mongotmock/mongotmock \
+        bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge /tmp/install/bin/
     extra_args=()
     case " $suites " in *" dbtest "*)
         step "building dbtest"
@@ -199,12 +201,18 @@ PY
         [ "$suite" != ocsp ] || resmoke_jobs=1
         # A copy of the suite without the tests listed in known-exceptions.yml.
         SUITE="$suite" python - <<'PY'
-import os, yaml
+import glob, os, yaml
 suite = os.environ["SUITE"]
 cfg = yaml.safe_load(open(f"buildscripts/resmokeconfig/suites/{suite}.yml"))
-skip = [e["test"] for e in (yaml.safe_load(open("/known-exceptions.yml"))["resmoke"].get(suite) or [])]
+known = yaml.safe_load(open("/known-exceptions.yml"))["resmoke"]
+skip = [e["test"] for e in (known.get(suite) or [])]
 selector = cfg.setdefault("selector", {}) or {}
 cfg["selector"] = selector
+# resmoke refuses to exclude a file the suite would not run, so any_suite entries are
+# added only where the suite's roots include them and nothing excludes them already.
+roots = {f for r in selector.get("roots") or [] for f in glob.glob(r, recursive=True)}
+already = {f for r in selector.get("exclude_files") or [] for f in glob.glob(r, recursive=True)}
+skip += [e["test"] for e in (known.get("any_suite") or []) if e["test"] in roots - already]
 if skip:
     selector["exclude_files"] = (selector.get("exclude_files") or []) + skip
 # The upstream list comes from install rules this build does not use, see test.sh.

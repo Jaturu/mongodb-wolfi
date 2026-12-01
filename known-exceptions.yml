@@ -4,7 +4,8 @@
 # Unit test case names, as - test: <name>, with a reason.
 unit: []
 resmoke:
-  core:
+  # Left out of every suite that would run them, such as core and its passthroughs.
+  any_suite:
     - test: jstests/core/latch_analyzer.js
       reason: >-
         Needs the enableLatchAnalysis failpoint, which release builds
