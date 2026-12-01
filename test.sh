@@ -128,7 +128,7 @@ PY
     step "resmoke suite: $WHAT"
     rc=0
     python buildscripts/resmoke.py run --suites="$WHAT" --installDir=/tmp/install/bin \
-        --jobs="$JOBS" --reportFile=/results/report.json || rc=$?
+        --jobs="$JOBS" --continueOnFailure --reportFile=/results/report.json || rc=$?
     exit "$rc"
     ;;
 esac
