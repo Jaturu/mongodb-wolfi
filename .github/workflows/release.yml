@@ -110,7 +110,11 @@ jobs:
             echo
             cat dist/TEST-RESULTS.md
           } > notes.md
-          gh release create "v$VERSION" dist/* --target "$SHA" --title "mongod-8.0 $VERSION" --notes-file notes.md
+          # GITHUB_TOKEN may not create a tag on an older commit whose workflows differ from
+          # this one, so a reused build is tagged here and its build commit named in the notes.
+          [ "$SHA" = "$GITHUB_SHA" ] || echo "Built from commit $SHA." >> notes.md
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "mongod-8.0 $VERSION" \
+            --notes-file notes.md
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
