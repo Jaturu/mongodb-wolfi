@@ -8,6 +8,11 @@ on:
         description: ID of the build workflow run to test
         required: true
         type: string
+      only:
+        description: Run only this group of jobs
+        type: choice
+        options: [all, melange-test, unit, resmoke, scan]
+        default: all
 
 permissions:
   contents: read
@@ -29,6 +34,7 @@ jobs:
 
   melange-test:
     needs: setup
+    if: ${{ inputs.only == 'all' || inputs.only == 'melange-test' }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +70,7 @@ jobs:
 
   unit:
     needs: setup
+    if: ${{ inputs.only == 'all' || inputs.only == 'unit' }}
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +132,7 @@ jobs:
 
   resmoke:
     needs: setup
+    if: ${{ inputs.only == 'all' || inputs.only == 'resmoke' }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,6 +197,7 @@ jobs:
   # Grype matches mongod against NVD through the CPE in the package's own SBOM.
   scan:
     needs: setup
+    if: ${{ inputs.only == 'all' || inputs.only == 'scan' }}
     strategy:
       fail-fast: false
       matrix:
