@@ -1,0 +1,190 @@
+name: mongosh
+
+# Builds the mongosh package on both architectures, tests it, including against the published
+# mongod image, then signs it and publishes it next to mongod-8.0 in the apk repository.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Reuse the packages of this earlier run instead of building (optional)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+# Shares the apk repository with release.yml, so the two never publish at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ inputs.build_run_id == '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      # Full history: melange stamps the package with the recipe's last commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+          MONGO_JOBS: "4"
+        run: ./build.sh --clean --package mongosh "$ARCH"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: mongosh-${{ matrix.arch }}-build
+          path: packages/${{ matrix.arch }}/
+          retention-days: 7
+
+  test:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: mongosh-${{ matrix.arch }}-build
+          path: packages/${{ matrix.arch }}
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: melange test
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker run --rm --privileged -v "$PWD":/work -w /work \
+            cgr.dev/chainguard/melange@sha256:5bfe28fbe3770bdf4c9a953f670f6afa08fbb07f1597a70c255b765e97a60299 \
+            test mongosh.yaml mongosh --arch "$ARCH" --repository-append /work/packages \
+            --ignore-signatures --runner bubblewrap
+
+      - name: Smoke tests and use against mongod
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: ./test-mongosh.sh "$ARCH"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: results-mongosh-${{ matrix.arch }}
+          path: test-results/summary.tsv
+          if-no-files-found: ignore
+          retention-days: 30
+
+  publish:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: mongosh-*-build
+          path: build-out
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: results-mongosh-*
+          path: results
+
+      - name: Sign and lay out
+        id: sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY_B64: ${{ secrets.MELANGE_SIGNING_KEY_B64 }}
+          PACKAGE: mongosh
+        run: |
+          mkdir -p packages
+          for arch in x86_64 aarch64; do mv "build-out/mongosh-$arch-build" "packages/$arch"; done
+          ./publish.sh packages results | tee publish.log
+          grep '^version=' publish.log >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*.apk
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.sign.outputs.version }}
+        run: |
+          tag="mongosh-v$VERSION"
+          {
+            echo "mongosh $VERSION for Wolfi, x86_64 and aarch64, built from MongoDB's v${VERSION%-r*} source."
+            echo
+            echo "Install from the apk repository at https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/ as the README describes."
+            echo "Check a package's provenance with \`gh attestation verify <apk> --repo $GITHUB_REPOSITORY\`."
+            echo
+            cat dist/TEST-RESULTS.md
+          } > notes.md
+          # Rerunning a published version only redeploys the site, if the packages are the same.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            for f in dist/*.apk; do
+              want="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets \
+                --jq ".assets[]|select(.name==\"$(basename "$f")\")|.digest")"
+              [ "$want" = "sha256:$(sha256sum "$f" | cut -d' ' -f1)" ] || { echo "$f differs from the release" >&2; exit 1; }
+            done
+            echo "$tag is already released with these packages"
+            exit 0
+          fi
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" \
+            -f target_commitish="$GITHUB_SHA" -f name="mongosh $VERSION" -F body=@notes.md \
+            -F draft=true -f make_latest=false --jq .id)"
+          gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false --jq .html_url
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: site
+
+  pages:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

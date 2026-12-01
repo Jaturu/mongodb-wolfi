@@ -1,0 +1,95 @@
+package:
+  name: mongosh
+  version: "2.14.3"
+  epoch: 0
+  description: The MongoDB Shell, built from source and bundled for Wolfi's Node.js
+  copyright:
+    - license: Apache-2.0
+  target-architecture:
+    - x86_64
+    - aarch64
+  dependencies:
+    runtime:
+      - nodejs-24
+      # The kerberos module opens libgssapi_krb5 at run time, so it is not found as a link.
+      - krb5-libs
+
+# Every build package is pinned. Bumps are reviewed changes to this list.
+environment:
+  contents:
+    repositories:
+      - https://packages.wolfi.dev/os
+    keyring:
+      - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+    packages:
+      - bash=5.3-r15
+      - binutils=2.47-r4
+      - busybox=1.38.0-r4
+      - ca-certificates-bundle=20261020-r1
+      - gcc=16.2.0-r5
+      - glibc-2.44-dev=2.44-r31
+      - krb5-dev=1.22.3-r0
+      - make=4.4.1-r16
+      - nodejs-24=24.22.3-r2
+      - npm=12.0.2-r0
+      - python-3.12=3.12.16_git20261116-r0
+  environment:
+    # Commit date of the source tag.
+    SOURCE_DATE_EPOCH: "1795084978"
+    # Native modules compile from source instead of using prebuilt downloads.
+    npm_config_build_from_source: "true"
+
+vars:
+  # Tag v2.14.3.
+  commit: 82c228b597c3221de59bdbfaff4c346622780cdd
+
+pipeline:
+  - uses: fetch
+    with:
+      uri: https://github.com/mongodb-js/mongosh/archive/${{vars.commit}}.tar.gz
+      expected-sha256: 69a5dad0e5c83b33f3234870467644d85dcfa2cdc780d9e2c1fa5bb695d5d43b
+      strip-components: 1
+
+  # npm ci installs exactly what package-lock.json lists, each checked against its integrity hash.
+  - name: Dependencies
+    runs: |
+      npm ci --no-audit --no-fund
+
+  # The same webpack bundle MongoDB builds its release binaries from, run here on Wolfi's Node.js.
+  - name: Bundle
+    runs: |
+      npm run compile-cli
+      cd packages/cli-repl
+      npm run webpack-build
+
+  # The bundle loads its three native modules by paths relative to itself.
+  - name: Install
+    runs: |
+      lib="${{targets.destdir}}/usr/lib/mongosh"
+      mkdir -p "$lib/bin/build/Release" "$lib/build/Release" "${{targets.destdir}}/usr/bin"
+      { echo '#!/usr/bin/node'; cat packages/cli-repl/dist/mongosh.js; } > "$lib/bin/mongosh.js"
+      chmod 755 "$lib/bin/mongosh.js"
+      install -m 644 node_modules/kerberos/build/Release/kerberos.node "$lib/build/Release/"
+      install -m 644 node_modules/@mongodb-js/native-machine-id/build/Release/native_machine_id.node "$lib/build/Release/"
+      install -m 644 node_modules/os-dns-native/build/Release/os_dns_native.node "$lib/bin/build/Release/"
+      install -m 644 LICENSE packages/cli-repl/dist/mongosh.js.LICENSE.txt "$lib/"
+      ln -s ../lib/mongosh/bin/mongosh.js "${{targets.destdir}}/usr/bin/mongosh"
+
+  - uses: strip
+
+test:
+  environment:
+    contents:
+      repositories:
+        - https://packages.wolfi.dev/os
+      keyring:
+        - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+      packages:
+        - busybox
+  pipeline:
+    - runs: |
+        mongosh --version
+        [ "$(mongosh --nodb --quiet --eval 'print(1 + 1)')" = 2 ]
+        for m in /usr/lib/mongosh/build/Release/*.node /usr/lib/mongosh/bin/build/Release/*.node; do
+          node -e "require('$m')"
+        done
