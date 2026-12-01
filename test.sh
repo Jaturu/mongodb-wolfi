@@ -94,11 +94,31 @@ resmoke)
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
     cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos /tmp/install/bin/
+    # MongoDB's own Python 3.11, which Bazel already fetched. Poetry fails to build some of
+    # the lock's old source-only packages, so pip installs resmoke's needs at the lock's versions.
     step "resmoke's Python environment"
-    python3.12 -m venv /tmp/venv
+    "$(bazel info output_base)/external/_main~setup_mongo_python_toolchains~py_host/dist/bin/python3" \
+        -m venv /tmp/venv
     set +u && . /tmp/venv/bin/activate && set -u
-    pip install --disable-pip-version-check -r poetry_requirements.txt
-    CC=gcc-11 CXX=g++-11 POETRY_VIRTUALENVS_CREATE=false poetry install --no-root --sync
+    python - > /tmp/constraints.txt <<'PY'
+import tomllib
+from pip._vendor.packaging.version import Version
+best = {}
+for p in tomllib.load(open("poetry.lock", "rb"))["package"]:
+    if p.get("source", {}).get("type") == "url":
+        continue
+    v = Version(p["version"])
+    if p["name"] not in best or v > best[p["name"]]:
+        best[p["name"]] = v
+for name, v in sorted(best.items()):
+    print(f"{name}=={v}")
+PY
+    pip install --disable-pip-version-check -c /tmp/constraints.txt \
+        pymongo PyYAML requests psutil typing-extensions tenacity typer ocspresponder ocspbuilder \
+        flask Werkzeug jinja2 mock distro dnspython retry pyzstd packaging opentelemetry-api \
+        opentelemetry-sdk opentelemetry-exporter-otlp-proto-common evergreen-py shrub-py curatorbin \
+        GitPython structlog pydantic click inject proxy-protocol PyGithub docker mongomock pkce \
+        oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt
     step "resmoke suite: $WHAT"
     rc=0
     python buildscripts/resmoke.py run --suites="$WHAT" --installDir=/tmp/install/bin \
