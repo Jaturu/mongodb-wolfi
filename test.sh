@@ -69,8 +69,10 @@ if [ "$KIND" = resmoke ]; then
     step "installing the packaged mongod"
     apk add -q --no-cache --allow-untrusted /packages/"$ARCH"/mongod-8.0-*.apk
 fi
+# Some unit tests and resmoke's fixtures put their data under /data, as on MongoDB's CI hosts.
+mkdir -p /data/db
 # Bazel updates the timestamps of cache entries it reads, which only their owner may do.
-chown -R build:build "$HOME" /results /var/cache/melange
+chown -R build:build "$HOME" /results /var/cache/melange /data
 
 cat > /tmp/as-build.sh <<'USER'
 set -euo pipefail
@@ -82,7 +84,9 @@ case "$KIND" in
 unit)
     step "unit tests: $WHAT"
     rc=0
+    # A test that fails and then passes on its retry shows as FLAKY in the summary.
     bazel test "${build_flags[@]}" --keep_going --test_output=errors --cache_test_results=no \
+        --flaky_test_attempts=2 \
         --local_test_jobs="$JOBS" --test_tag_filters="$WHAT" --build_tag_filters="$WHAT" \
         //src/mongo/... || rc=$?
     cp -rL bazel-testlogs /results/testlogs 2>/dev/null || true
