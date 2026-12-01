@@ -48,11 +48,13 @@ docker run --rm -i \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
     -e SOURCE_DATE_EPOCH="$epoch" -e JOBS="${MONGO_JOBS:-12}" \
-    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget && exec bash -s' <<'INNER'
+    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget iproute2 && exec bash -s' <<'INNER'
 set -euo pipefail
 step() { echo "== test.sh: $*"; }
 # shellcheck disable=SC2086
 apk add -q --no-cache $PACKAGES
+# Some auth tests find the host's own address with /usr/sbin/ip, its path on MongoDB's CI hosts.
+[ -e /usr/sbin/ip ] || ln -s "$(command -v ip)" /usr/sbin/ip
 # MongoDB's tests expect an ordinary user. As root, permission checks always pass.
 adduser -D -h /home/build -u 1000 build
 export HOME=/home/build
@@ -131,11 +133,14 @@ repeat)
 resmoke)
     # WHAT is one suite or a comma separated list, run one after another.
     suites="${WHAT//,/ }"
-    step "building the test shell and mongos"
-    bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos
+    # The auth tests also start mongotmock, a stand-in for the search server.
+    step "building the test shell, mongos and mongotmock"
+    bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos \
+        //src/mongo/db/query/search/mongotmock:mongotmock
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
-    cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos /tmp/install/bin/
+    cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos \
+        bazel-bin/src/mongo/db/query/search/mongotmock/mongotmock /tmp/install/bin/
     extra_args=()
     case " $suites " in *" dbtest "*)
         step "building dbtest"
@@ -215,7 +220,8 @@ PY
             "${extra_args[@]}" --jobs="$resmoke_jobs" --continueOnFailure \
             --reportFile="/results/$suite.json" 2>&1 | tee "/tmp/resmoke-$suite.log" || rc=1
         # resmoke's own summary line, for the release's test report.
-        line="$(grep -m1 -oE "Summary of $suite suite: .*" "/tmp/resmoke-$suite.log" | sed 's/^Summary of [^:]*: //')"
+        line="$(grep -m1 -oE "Summary of [^ ]*$suite(\.yml)? suite: .*" "/tmp/resmoke-$suite.log" \
+            | sed 's/^Summary of [^:]*: //' || true)"
         printf 'resmoke\t%s\t%s\t%s\n' "$suite" "$ARCH" "${line:-no summary, the suite did not finish}" \
             >> /results/summary.tsv
     done
