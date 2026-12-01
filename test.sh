@@ -125,10 +125,13 @@ PY
         oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt
     # resmoke normally writes this from git, which a source tarball does not have.
     mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
+    # The OCSP tests share fixed ports, such as 8100 for the mock responder, so they run one at a time.
+    resmoke_jobs="$JOBS"
+    [ "$WHAT" != ocsp ] || resmoke_jobs=1
     step "resmoke suite: $WHAT"
     rc=0
     python buildscripts/resmoke.py run --suites="$WHAT" --installDir=/tmp/install/bin \
-        --jobs="$JOBS" --continueOnFailure --reportFile=/results/report.json || rc=$?
+        --jobs="$resmoke_jobs" --continueOnFailure --reportFile=/results/report.json || rc=$?
     exit "$rc"
     ;;
 esac
