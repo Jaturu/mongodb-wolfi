@@ -21,3 +21,4 @@ dist/
 site/
 watch-summary.md
 __pycache__/
+inputs/

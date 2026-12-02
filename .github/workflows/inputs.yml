@@ -1,0 +1,94 @@
+name: inputs
+
+# Archives everything a mongod build downloaded on GHCR, signed, so a release can be rebuilt
+# after Wolfi, GitHub or MongoDB's servers drop what it used. One artifact per architecture.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: The run that built the released packages
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      build_run_id:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inputs:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    name: inputs (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Build commit and log
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run_id }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+          job="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" \
+            --jq ".jobs[] | select(.name | test(\"(^| )build [(]$ARCH[)]$\")) | .id")"
+          [ "$(echo "$job" | wc -w)" = 1 ] || { echo "expected one build job for $ARCH, found: $job" >&2; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/build.log"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+          persist-credentials: false
+
+      # The build's own Bazel cache. Its repository cache holds every external dependency.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .cache/melange
+          key: bazel-${{ matrix.arch }}-${{ hashFiles('mongod-8.0.yaml', 'mongod-8.0/**') }}-${{ inputs.build_run_id }}-
+          restore-keys: |
+            bazel-${{ matrix.arch }}-${{ hashFiles('mongod-8.0.yaml', 'mongod-8.0/**') }}-${{ inputs.build_run_id }}-
+          fail-on-cache-miss: true
+
+      # The current inputs.sh, whatever commit the build ran at.
+      - name: Collect
+        env:
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GITHUB_REPOSITORY/contents/inputs.sh?ref=$GITHUB_SHA" > "$RUNNER_TEMP/inputs.sh"
+          sudo chown -R "$(id -u)" .cache/melange
+          bash "$RUNNER_TEMP/inputs.sh" "$ARCH" "$RUNNER_TEMP/build.log" .cache/melange
+
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128  # v2.0.4
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+
+      - name: Push and sign
+        env:
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="$(sed -n 's/^  version: "\(.*\)"/\1/p' mongod-8.0.yaml)-r$(sed -n 's/^  epoch: //p' mongod-8.0.yaml | head -1)"
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mongodb-wolfi-inputs:$ver-$ARCH"
+          echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GH_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cd "inputs/$ARCH"
+          digest="$(oras push "$ref" --artifact-type application/vnd.mongodb-wolfi.inputs.v1 \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --format go-template='{{.digest}}' \
+            build-packages.txt SHA256SUMS bazel-repo.tar.zst apks/ sources/)"
+          cosign sign --yes "${ref%:*}@$digest"
+          echo "$ref@$digest" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -396,8 +396,28 @@ with the published file by eye. Releases built after it are tagged at their buil
 - The public key's sha256 is
   `bc92fbeb8b4aaad2165fc94fe38fb9fc7b86a04bddc50deca87df1bd6976c0b4`.
 
-**Not yet done**: the inputs archive on GHCR (the exact build packages and the Bazel repository
-cache, by digest).
+### 8.4 Inputs archive
+
+After publishing, `inputs.yml` archives everything the build downloaded, one OCI artifact per
+architecture at `ghcr.io/jaturu/mongodb-wolfi-inputs:<version>-r<epoch>-<arch>`, signed with
+cosign keyless. Each holds:
+
+- `build-packages.txt`, the build environment as melange installed it, read from the build log.
+- `apks/`, those exact packages as Wolfi signed them.
+- `sources/`, the MongoDB source tarball and the Bazel binary, checked against the recipe.
+- `bazel-repo.tar.zst`, the build's Bazel repository cache, which holds every external
+  dependency by its sha256.
+- `SHA256SUMS` for all of the above.
+
+```sh
+oras pull ghcr.io/jaturu/mongodb-wolfi-inputs:8.0.38-r0-x86_64
+cosign verify ghcr.io/jaturu/mongodb-wolfi-inputs@<digest> \
+  --certificate-identity-regexp '^https://github.com/Jaturu/mongodb-wolfi/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+A rebuild from the archive serves `apks/` as a local apk repository and unpacks the repository
+cache into the melange cache directory. `build.sh` does not do that yet.
 
 Vulnerability scanning: the package carries CPE `cpe:2.3:a:mongodb:mongodb:<version>`, and apko
 copies it into the image SPDX SBOM. Grype matches `mongod` against NVD only when it scans that SBOM
@@ -547,5 +567,5 @@ as `mongo-tools`.
 
 ## 13. Not yet done
 
-- The inputs archive on GHCR.
+- Rebuilding from the inputs archive with `build.sh`.
 - The first extended tier results for 8.0.38-r0.

@@ -45,6 +45,7 @@ provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 | `test-tiers.yml` | which tests run in the smoke, release and extended tiers |
 | `known-exceptions.yml` | tests expected to fail for this build, each with its reason |
 | `test-patches/` | fixes to upstream tests, applied only when testing |
+| `inputs.sh` | collects a build's downloads for the inputs archive on GHCR, run by `inputs.yml` after each release |
 | `watch.py` | finds new upstream tags and newer Wolfi build packages, run daily by `watch.yml` to open pull requests |
 | `publish.sh` | signs tested packages and lays out the release and apk repository |
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
