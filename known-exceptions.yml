@@ -20,6 +20,10 @@ resmoke:
     - test: jstests/core/administrative/current_op/currentop_waiting_for_latch.js
       reason: >-
         Needs latch analysis, which release builds leave out.
+    - test: jstests/noPassthrough/killOp_against_user_write_waiting_on_journal_flusher_thread.js
+      reason: >-
+        Tagged requires_latch_analyzer. It finds the blocked insert through currentOp's
+        waitingForLatch field, which release builds leave out.
   ssl:
     - test: jstests/ssl/ssl_ECDHE_suites.js
       reason: >-
