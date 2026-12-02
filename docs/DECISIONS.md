@@ -1,0 +1,72 @@
+# Decisions
+
+The choices behind this project, each with its reason. `docs/BUILD.md` has the technical detail.
+
+## Scope
+
+| Area | Decision |
+| --- | --- |
+| Deliverable | The `mongod-8.0` apk, its tests and its test results. The free Wolfi repository has no mongod package, and Chainguard's 8.0 packages are paid. |
+| Audience | Wolfi, Chainguard image and apko users. The apk is built against glibc, so it does not install on Alpine or other musl based apk distributions. |
+| Version line | MongoDB 8.0, one package release per upstream 8.0.x tag. |
+| mongosh | A separate `mongosh` package built from source, since Wolfi has none. Its optional client side field level encryption module is left out, because it needs a libmongocrypt package Wolfi does not have. |
+| Images | Optional extras, built in the separate `mongodb-wolfi-docker` repository from the published apk repository. |
+
+## Build
+
+| Area | Decision |
+| --- | --- |
+| Compiler | Wolfi `gcc-11`, the same major version MongoDB tests 8.0 with. Chainguard follows the same rule for 9.0 with gcc-14. |
+| Linker | Wolfi `lld-23`. |
+| OpenSSL | OpenSSL 4.0 with a patch to mongod's TLS code, so only one OpenSSL is loaded in the process. Chainguard's public build history shows the same approach for 8.3 and 9.0. |
+| HTTP client | On, linked against Wolfi's libcurl, so OCSP works as it does upstream. |
+| Bazel | MongoDB's own Bazel binary, fetched by URL and pinned sha256, run directly. The `tools/bazel` wrapper never runs, so nothing contacts MongoDB's remote build services or installs unpinned Python packages. |
+| Build environment | Every build package is pinned to an exact version. Each bump is a reviewed pull request. |
+| Debug info | Off. melange's `strip -g` keeps the symbol table, so crash logs still show symbol names. This matches Wolfi's convention and Chainguard's mongod. |
+| Package name | `mongod-8.0`, providing `mongod`. |
+
+## Reproducibility
+
+| Area | Decision |
+| --- | --- |
+| Inputs | The source is the GitHub archive of the tag's commit, pinned by sha256. Bazel's dependencies are checked against the hashes in the source tree, and the compile runs with downloads disabled. |
+| Timestamps | `SOURCE_DATE_EPOCH` is the commit date of the source tag. |
+| Proof | Two independent CI builds of 8.0.38 produced identical bytes on both architectures. That was a one time check. Each release is built once, and anyone can rebuild with `build.sh --verify` and compare against the published hashes. |
+| Inputs archive | Each release's build packages, sources and Bazel repository cache are archived on GHCR by digest and signed, so a release can be rebuilt after upstream removes what it used. |
+| Architectures | x86_64 and aarch64, each built natively on GitHub's hosted runners. No cross compiling or emulation. |
+
+## Tests
+
+| Area | Decision |
+| --- | --- |
+| Tiers | Smoke runs first and gates the release tier. The release tier gates publishing. Extended runs after publishing and never gates it. A failure opens an issue. |
+| Smoke | melange test, all unit tests, resmoke core, ssl, ssl_x509, ssl_special and ocsp. |
+| Release | dbtest, the integration tests, replica_sets, aggregation, change_streams, core_txns, json_schema, auth, decimal, disk_wiredtiger, read_only, failpoints, no_passthrough_with_mongod, parallel, slow1, libunwind and several passthrough suites. |
+| Extended | sharding, no_passthrough, the concurrency suites, the stepdown and kill primary passthroughs and the sharded collection passthroughs. A suite may move between tiers once its run time is known. |
+| Order | Tests run after the build, not alongside it. |
+| Results | Published with every release. |
+| Known exceptions | Tests expected to fail for this build are listed in `known-exceptions.yml`, each with its reason. |
+| Test fixes | Fixes to upstream tests live in `test-patches/` and are applied only when testing. The recipe and mongod are never changed for a test. |
+
+## Publishing
+
+| Area | Decision |
+| --- | --- |
+| apk repository | GitHub Pages, with the newest 5 releases of each package. Each GitHub release also carries the apks, SBOMs, hashes and test results. |
+| Signing | One long lived project key, held as a CI secret. Packages are re-signed with it only after the smoke and release tiers pass. |
+| Provenance | GitHub build provenance attestations cover every published apk. |
+| Updates | A daily workflow opens a pull request for a new 8.0.x tag, a new mongosh tag, or newer pinned Wolfi build packages. Nothing is released without a reviewed merge. |
+| Compatibility check | No scheduled check of the published apk on the current wolfi-base for now. |
+
+## Images
+
+Built in `mongodb-wolfi-docker`.
+
+| Area | Decision |
+| --- | --- |
+| When | Only when a package is released, or as an exception for a serious CVE in the base packages. Never on a daily schedule. |
+| How | apko, from packages.wolfi.dev plus this project's apk repository. |
+| Tags | Fixed: `8.0.38-r0-20261201`, the UTC build date. Moving: `8.0.38-r0` and `8.0`, which follow the newest build. |
+| Variants | No suffix is minimal: mongod and its libraries, with no shell and no apk. `-dev` adds busybox and apk-tools, following Chainguard's convention. |
+| Client image | A separate `mongosh` image with mongosh and Wolfi's mongo-tools, tagged by mongosh's own version. |
+| CVE tracking | Each image's SBOM is rescanned on a schedule. A new fixable High finding opens an issue and can trigger an exception rebuild. |
