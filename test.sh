@@ -36,6 +36,13 @@ for v in version commit bazel_version bazel_base src_sha bazel_sha packages patc
     [ -n "${!v}" ] || { echo "could not read $v from $recipe" >&2; exit 1; }
 done
 
+# Host memory every 10 s with the largest processes, to explain a runner OOM kill.
+(while :; do
+    echo "$(date -u +%T) used/avail MB $(free -m | awk 'NR==2{print $3"/"$7}') top: $(ps -eo rss=,comm= --sort=-rss | head -3 | awk '{printf "%s %dMB ", $2, $1/1024}')"
+    sleep 10
+done) > test-results/memory.log 2>&1 &
+trap 'kill $! 2>/dev/null || true' EXIT
+
 docker run --rm -i \
     -v "$recipe_dir/mongod-8.0":/patches:ro \
     -v "$PWD/.cache/melange":/var/cache/melange \

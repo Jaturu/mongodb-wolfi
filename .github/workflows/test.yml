@@ -250,6 +250,12 @@ jobs:
           MONGO_JOBS: "3"
         run: ./test.sh resmoke "$SUITES" "$ARCH"
 
+      - name: Memory at failure
+        if: ${{ failure() }}
+        run: |
+          tail -n 30 test-results/memory.log || true
+          sudo dmesg | grep -iE 'oom|killed process' | tail -n 20 || true
+
       - id: name
         if: ${{ always() }}
         env:
