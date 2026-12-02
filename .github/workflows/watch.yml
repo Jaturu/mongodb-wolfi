@@ -1,0 +1,59 @@
+name: watch
+
+# Daily: one pull request each for a new MongoDB 8.0 tag, a new mongosh tag and newer
+# pinned Wolfi build packages. An open one is updated in place, never duplicated.
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [mongod, mongosh, packages]
+    name: watch ${{ matrix.what }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Check
+        env:
+          WHAT: ${{ matrix.what }}
+          SUMMARY: ${{ runner.temp }}/summary.md
+          GH_TOKEN: ${{ github.token }}
+        run: ./watch.py "$WHAT"
+
+      - name: Pull request
+        env:
+          WHAT: ${{ matrix.what }}
+          SUMMARY: ${{ runner.temp }}/summary.md
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then echo "nothing to change"; exit 0; fi
+          branch="watch/$WHAT"
+          title="$(head -1 "$SUMMARY" | sed 's/^# //')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -qam "$title"
+          # Leave an open pull request alone when it already has this exact change.
+          if git fetch -q origin "$branch" 2>/dev/null && git diff --quiet FETCH_HEAD HEAD; then
+            echo "watch/$WHAT already has this change"; exit 0
+          fi
+          git push -f origin "$branch"
+          if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" = OPEN ]; then
+            gh pr edit "$branch" --title "$title" --body-file "$SUMMARY"
+          else
+            gh pr create --base main --head "$branch" --title "$title" --body-file "$SUMMARY"
+          fi

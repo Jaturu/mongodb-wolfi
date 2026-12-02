@@ -19,3 +19,5 @@ test-results/
 work/
 dist/
 site/
+watch-summary.md
+__pycache__/

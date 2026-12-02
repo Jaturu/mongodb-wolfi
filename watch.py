@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Moves a recipe to its newest upstream release, or the pinned build packages to Wolfi's newest.
+
+Usage: ./watch.py mongod|mongosh|packages
+Edits the recipes in place and writes the pull request text to $SUMMARY (watch-summary.md).
+Nothing is built here. The pull request shows the change, the release workflow builds it.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+WOLFI = "cgr.dev/chainguard/wolfi-base@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7"
+RECIPES = ["mongod-8.0.yaml", "mongosh.yaml"]
+SUMMARY = os.environ.get("SUMMARY", "watch-summary.md")
+
+
+def fetch(url, dest=None):
+    req = urllib.request.Request(url)
+    token = os.environ.get("GH_TOKEN")
+    if token and url.startswith("https://api.github.com/"):
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=600) as r:
+        if dest is None:
+            return r.read()
+        h = hashlib.sha256()
+        with open(dest, "wb") as f:
+            while chunk := r.read(1 << 20):
+                h.update(chunk)
+                f.write(chunk)
+        return h.hexdigest()
+
+
+def latest_tag(repo, pattern):
+    """Newest tag fully matching pattern (numeric groups), and the commit it points to."""
+    out = subprocess.run(["git", "ls-remote", "--tags", f"https://github.com/{repo}"],
+                         check=True, capture_output=True, text=True).stdout
+    tags = {}
+    for line in out.splitlines():
+        sha, ref = line.split("\t")
+        name = ref.removeprefix("refs/tags/")
+        peeled = name.endswith("^{}")
+        name = name.removesuffix("^{}")
+        m = re.fullmatch(pattern, name)
+        if m and (peeled or name not in tags):
+            tags[name] = (tuple(int(g) for g in m.groups()), sha)
+    name = max(tags, key=lambda t: tags[t][0])
+    return name, tags[name][1]
+
+
+def commit_epoch(repo, sha):
+    from datetime import datetime
+    c = json.loads(fetch(f"https://api.github.com/repos/{repo}/commits/{sha}"))
+    return int(datetime.fromisoformat(c["commit"]["committer"]["date"].replace("Z", "+00:00")).timestamp())
+
+
+def sub1(pattern, repl, text):
+    """re.sub that must change exactly one place."""
+    new, n = re.subn(pattern, repl, text, flags=re.M)
+    if n != 1:
+        sys.exit(f"expected one match for {pattern!r}, found {n}")
+    return new
+
+
+def vkey(v):
+    return tuple(int(x) for x in v.split("."))
+
+
+def source_bump(recipe, repo, pattern, tag_prefix, archive_marker):
+    """Common part of a release bump. Returns (text, old, new, tag, commit, tarball) or None."""
+    text = open(recipe).read()
+    old = re.search(r'^  version: "([^"]+)"', text, re.M).group(1)
+    tag, commit = latest_tag(repo, pattern)
+    new = tag.removeprefix(tag_prefix)
+    if vkey(new) <= vkey(old):
+        print(f"{recipe}: {old} is current (newest tag {tag})")
+        return None
+    tarball = os.path.join(tempfile.mkdtemp(), "src.tar.gz")
+    sha = fetch(f"https://github.com/{repo}/archive/{commit}.tar.gz", tarball)
+    text = sub1(r'^  version: "[^"]+"', f'  version: "{new}"', text)
+    text = sub1(r"^  epoch: \d+$", "  epoch: 0", text)
+    text = sub1(r"^  # Tag \S+\.$", f"  # Tag {tag}.", text)
+    text = sub1(r"^  commit: [0-9a-f]{40}$", f"  commit: {commit}", text)
+    text = sub1(rf"({re.escape(archive_marker)}.*\n\s+expected-sha256: )[0-9a-f]{{64}}", rf"\g<1>{sha}", text)
+    text = sub1(r'^    SOURCE_DATE_EPOCH: "\d+"', f'    SOURCE_DATE_EPOCH: "{commit_epoch(repo, commit)}"', text)
+    return text, old, new, tag, commit, tarball
+
+
+def apply_patches(tarball, patches):
+    """Applies the patches in order to a fresh source tree. Returns lines for the summary."""
+    lines = []
+    with tempfile.TemporaryDirectory() as src:
+        subprocess.run(["tar", "-xzf", tarball, "-C", src, "--strip-components=1"], check=True)
+        for p in patches:
+            r = subprocess.run(["patch", "-p1", "--batch", "--forward", "-d", src, "-i", os.path.abspath(p)],
+                               capture_output=True, text=True)
+            if r.returncode == 0:
+                lines.append(f"- `{p}` applies")
+            else:
+                tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-8:])
+                lines.append(f"- `{p}` **does not apply**\n\n```\n{tail}\n```")
+        bazel = {}
+        for f in (".bazelversion", ".bazeliskrc"):
+            path = os.path.join(src, f)
+            bazel[f] = open(path).read().strip() if os.path.exists(path) else ""
+    return lines, bazel
+
+
+def mongod():
+    recipe = "mongod-8.0.yaml"
+    r = source_bump(recipe, "mongodb/mongo", r"r(8)\.(0)\.(\d+)", "r", "mongo/archive/")
+    if not r:
+        return
+    text, old, new, tag, commit, tarball = r
+    patches = [f"mongod-8.0/{p}" for p in re.search(r"^ *patches: (.*)$", text, re.M).group(1).split()]
+    patches += sorted(f"test-patches/{p}" for p in os.listdir("test-patches") if p.endswith(".patch"))
+    lines, bazel = apply_patches(tarball, patches)
+    os.remove(tarball)
+
+    notes = []
+    cur = re.search(r"^  bazel-version: (\S+)$", text, re.M).group(1)
+    want = bazel[".bazelversion"]
+    base = re.search(r"^BAZELISK_BASE_URL=(\S+)$", bazel[".bazeliskrc"], re.M)
+    if want and want != cur:
+        if not base:
+            sys.exit("the new source changes Bazel but has no BAZELISK_BASE_URL")
+        text = sub1(r"^  bazel-version: \S+$", f"  bazel-version: {want}", text)
+        text = sub1(r"^  bazel-base: \S+$", f"  bazel-base: {base.group(1)}", text)
+        for arch in ("x86_64", "arm64"):
+            with tempfile.TemporaryDirectory() as d:
+                sha = fetch(f"{base.group(1)}/{want}/bazel-{want}-linux-{arch}", os.path.join(d, "bazel"))
+            text = sub1(rf"(linux-{arch}\n\s+expected-sha256: )[0-9a-f]{{64}}", rf"\g<1>{sha}", text)
+        notes.append(f"MongoDB's Bazel changes from `{cur}` to `{want}`.")
+    open(recipe, "w").write(text)
+
+    with open(SUMMARY, "w") as s:
+        s.write(f"# mongod {new}\n\n")
+        s.write(f"MongoDB tagged [{tag}](https://github.com/mongodb/mongo/releases/tag/{tag}) at "
+                f"`{commit}`. The recipe moves from {old} to {new}, with the new source hash and "
+                f"commit date.\n\n")
+        for n in notes:
+            s.write(n + "\n\n")
+        s.write("Patches, applied in order to the new source:\n\n" + "\n".join(lines) + "\n\n")
+        s.write("Nothing is built for this pull request. After merging, the release workflow builds, "
+                "tests and publishes the new version.\n")
+    print(open(SUMMARY).read())
+
+
+def mongosh():
+    recipe = "mongosh.yaml"
+    r = source_bump(recipe, "mongodb-js/mongosh", r"v(\d+)\.(\d+)\.(\d+)", "v", "mongosh/archive/")
+    if not r:
+        return
+    text, old, new, tag, commit, tarball = r
+    os.remove(tarball)
+    open(recipe, "w").write(text)
+    with open(SUMMARY, "w") as s:
+        s.write(f"# mongosh {new}\n\n")
+        s.write(f"mongosh tagged [{tag}](https://github.com/mongodb-js/mongosh/releases/tag/{tag}) at "
+                f"`{commit}`. The recipe moves from {old} to {new}, with the new source hash and "
+                f"commit date.\n\n")
+        s.write("Nothing is built for this pull request. After merging, the mongosh workflow builds, "
+                "tests and publishes the new version.\n")
+    print(open(SUMMARY).read())
+
+
+def apkindex(arch):
+    """Every version of every package in Wolfi's index for one architecture."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "APKINDEX.tar.gz")
+        fetch(f"https://packages.wolfi.dev/os/{arch}/APKINDEX.tar.gz", path)
+        with tarfile.open(path) as tf:
+            data = tf.extractfile("APKINDEX").read().decode()
+    versions = {}
+    for block in data.split("\n\n"):
+        f = dict(line.split(":", 1) for line in block.splitlines() if ":" in line)
+        if "P" in f and "V" in f:
+            versions.setdefault(f["P"], set()).add(f["V"])
+    return versions
+
+
+def packages():
+    pin = re.compile(r"^      - ([A-Za-z0-9._+-]+)=(\S+)$", re.M)
+    names = sorted({m.group(1) for r in RECIPES for m in pin.finditer(open(r).read())})
+    # apk itself picks the newest version, from the x86_64 index.
+    out = subprocess.run(["docker", "run", "--rm", WOLFI, "sh", "-c",
+                          "apk update -q && apk search -x " + " ".join(names)],
+                         check=True, capture_output=True, text=True).stdout
+    newest = {}
+    for line in out.split():
+        name, ver, rel = line.rsplit("-", 2)
+        newest[name] = f"{ver}-{rel}"
+    arm = apkindex("aarch64")
+
+    changes, held = [], []
+    for recipe in RECIPES:
+        text = open(recipe).read()
+
+        def bump(m):
+            name, cur = m.group(1), m.group(2)
+            new = newest.get(name)
+            if not new or new == cur:
+                return m.group(0)
+            if new not in arm.get(name, ()):
+                held.append(f"- `{name}` {new} is not in the aarch64 index yet")
+                return m.group(0)
+            changes.append(f"| `{recipe}` | `{name}` | {cur} | {new} |")
+            return f"      - {name}={new}"
+
+        text = pin.sub(bump, text)
+        open(recipe, "w").write(text)
+
+    if not changes:
+        print("pinned build packages are current")
+        for h in held:
+            print(h)
+        return
+    with open(SUMMARY, "w") as s:
+        s.write("# Newer Wolfi build packages\n\n")
+        s.write("Wolfi has newer versions of these pinned build packages.\n\n")
+        s.write("| Recipe | Package | Pinned | Newest |\n|---|---|---|---|\n" + "\n".join(changes) + "\n\n")
+        if held:
+            s.write("Held back until both architectures have them:\n\n" + "\n".join(held) + "\n\n")
+        s.write("Nothing is built for this pull request. The next release builds with these "
+                "packages, so merge it before a release, not in the middle of one.\n")
+    print(open(SUMMARY).read())
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in ("mongod", "mongosh", "packages"):
+        sys.exit(__doc__)
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    {"mongod": mongod, "mongosh": mongosh, "packages": packages}[sys.argv[1]]()

@@ -179,7 +179,9 @@ backend. The 4 is not the OpenSSL version.
 ## 5. Build environment
 
 Every package is pinned to an exact version in `mongod-8.0.yaml`. Bumps are reviewed changes to
-that list.
+that list. The daily `watch.yml` workflow opens a pull request when Wolfi has newer versions, and
+another when MongoDB tags a new 8.0.x or mongodb-js tags a new mongosh, after checking that every
+patch still applies. The table shows the versions 8.0.38-r0 was built with.
 
 | Package | Version | Why |
 | --- | --- | --- |
@@ -546,5 +548,4 @@ as `mongo-tools`.
 ## 13. Not yet done
 
 - The inputs archive on GHCR.
-- A daily check for new 8.0.x tags that opens a pull request with the new version.
 - The first extended tier results for 8.0.38-r0.
