@@ -199,9 +199,11 @@ PY
     rc=0
     : > /results/summary.tsv
     for suite in $suites; do
-        # The OCSP tests share fixed ports, such as 8100 for the mock responder, so they run one at a time.
+        # The OCSP tests share fixed ports, such as 8100 for the mock responder, and each
+        # concurrency test runs many client threads against its own cluster, more than a 16 GB
+        # runner holds three at a time. Those run one test at a time.
         resmoke_jobs="$JOBS"
-        [ "$suite" != ocsp ] || resmoke_jobs=1
+        case "$suite" in ocsp|concurrency*) resmoke_jobs=1 ;; esac
         # A copy of the suite without the tests listed in known-exceptions.yml.
         SUITE="$suite" python - <<'PY'
 import glob, os, yaml
@@ -227,14 +229,21 @@ os.makedirs("/tmp/suites", exist_ok=True)
 yaml.safe_dump(cfg, open(f"/tmp/suites/{suite}.yml", "w"), sort_keys=False)
 PY
         step "resmoke suite: $suite"
+        # The full output, every server log line, goes to a file kept with the results. The
+        # console shows resmoke's own progress lines. Some suites log gigabytes.
         python buildscripts/resmoke.py run --suites="/tmp/suites/$suite.yml" --installDir=/tmp/install/bin \
             "${extra_args[@]}" --jobs="$resmoke_jobs" --continueOnFailure \
-            --reportFile="/results/$suite.json" 2>&1 | tee "/tmp/resmoke-$suite.log" || rc=1
+            --reportFile="/results/$suite.json" 2>&1 | tee "/tmp/resmoke-$suite.log" \
+            | grep --line-buffered -E '^\[(resmoke|executor)[]:]' || rc=1
+        gzip -c "/tmp/resmoke-$suite.log" > "/results/$suite.log.gz"
         # resmoke's own summary line, for the release's test report.
         line="$(grep -m1 -oE "Summary of [^ ]*$suite(\.yml)? suite: .*" "/tmp/resmoke-$suite.log" \
             | sed 's/^Summary of [^:]*: //' || true)"
         printf 'resmoke\t%s\t%s\t%s\n' "$suite" "$ARCH" "${line:-no summary, the suite did not finish}" \
             >> /results/summary.tsv
+        # The summary with any failed tests, on the console.
+        grep -m1 -A40 -E "\] Summary of [^ ]*$suite(\.yml)? suite:" "/tmp/resmoke-$suite.log" | head -45 || true
+        rm -f "/tmp/resmoke-$suite.log"
     done
     exit "$rc"
     ;;
