@@ -43,9 +43,10 @@ jobs:
         run: |
           echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)" >> "$GITHUB_OUTPUT"
           job="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" \
-            --jq ".jobs[] | select(.name | test(\"(^| )build [(]$ARCH[)]$\")) | .id")"
+            --jq ".jobs[] | select(.name | test(\"(^| )build [(]${ARCH}[)]$\")) | .id")"
           [ "$(echo "$job" | wc -w)" = 1 ] || { echo "expected one build job for $ARCH, found: $job" >&2; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/build.log"
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" \
+            | sed 's/\x1b\[[0-9;]*m//g' > "$RUNNER_TEMP/build.log"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
