@@ -40,7 +40,8 @@ done
 (while :; do
     echo "$(date -u +%T) used/avail MB $(free -m | awk 'NR==2{print $3"/"$7}') top: $(ps -eo rss=,comm= --sort=-rss | head -3 | awk '{printf "%s %dMB ", $2, $1/1024}')"
     sleep 10
-done) > test-results/memory.log 2>&1 &
+# Low memory also goes to the job log, which outlasts a runner that dies.
+done | tee test-results/memory.log | awk '{split($4, m, "/")} m[2] < 1500 {print; fflush()}') 2>&1 &
 trap 'kill $! 2>/dev/null || true' EXIT
 
 # mongod's pin_code_segments test locks its code in memory.
@@ -213,7 +214,10 @@ PY
         # concurrency test runs many client threads against its own cluster, more than a 16 GB
         # runner holds three at a time. Those run one test at a time.
         resmoke_jobs="$JOBS"
+        suite_args=()
         case "$suite" in ocsp|concurrency*) resmoke_jobs=1 ;; esac
+        # Each node of a replica set would size its WiredTiger cache to half the runner's memory.
+        case "$suite" in concurrency*) suite_args=(--storageEngineCacheSizeGB=1) ;; esac
         # A copy of the suite without the tests listed in known-exceptions.yml.
         SUITE="$suite" python - <<'PY'
 import glob, os, yaml
@@ -242,7 +246,7 @@ PY
         # The full output, every server log line, goes to a file kept with the results. The
         # console shows resmoke's own progress lines. Some suites log gigabytes.
         python buildscripts/resmoke.py run --suites="/tmp/suites/$suite.yml" --installDir=/tmp/install/bin \
-            "${extra_args[@]}" --jobs="$resmoke_jobs" --continueOnFailure \
+            "${extra_args[@]}" "${suite_args[@]}" --jobs="$resmoke_jobs" --continueOnFailure \
             --reportFile="/results/$suite.json" 2>&1 | tee "/tmp/resmoke-$suite.log" \
             | grep --line-buffered -E '^\[(resmoke|executor)[]:]' || rc=1
         gzip -c "/tmp/resmoke-$suite.log" > "/results/$suite.log.gz"
