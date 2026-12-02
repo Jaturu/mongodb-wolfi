@@ -43,7 +43,8 @@ done
 done) > test-results/memory.log 2>&1 &
 trap 'kill $! 2>/dev/null || true' EXIT
 
-docker run --rm -i \
+# mongod's pin_code_segments test locks its code in memory.
+docker run --rm -i --ulimit memlock=-1 \
     -v "$recipe_dir/mongod-8.0":/patches:ro \
     -v "$PWD/.cache/melange":/var/cache/melange \
     -v "$PWD/.cache/test.bazelrc":/tmp/wolfi.bazelrc.in:ro \
@@ -141,16 +142,18 @@ resmoke)
     # WHAT is one suite or a comma separated list, run one after another.
     suites="${WHAT//,/ }"
     # Tests also start mongotmock, a stand-in for the search server, mongobridge, a proxy the
-    # replication tests use to cut links between nodes, and wt, WiredTiger's own tool.
-    step "building the test shell, mongos, mongotmock, mongobridge and wt"
+    # replication tests use to cut links between nodes, mongosentry, which holds a retired
+    # node's port, and wt, WiredTiger's own tool.
+    step "building the test shell, mongos, mongotmock, mongobridge, mongosentry and wt"
     bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos \
         //src/mongo/db/query/search/mongotmock:mongotmock //src/mongo/tools/mongobridge_tool:mongobridge \
-        //src/third_party/wiredtiger:wt
+        //src/mongo/tools/mongosentry_tool:mongosentry //src/third_party/wiredtiger:wt
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
     cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos \
         bazel-bin/src/mongo/db/query/search/mongotmock/mongotmock \
         bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge \
+        bazel-bin/src/mongo/tools/mongosentry_tool/mongosentry \
         bazel-bin/src/third_party/wiredtiger/wt /tmp/install/bin/
     export PATH="/tmp/install/bin:$PATH"
     extra_args=()
