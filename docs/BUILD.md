@@ -181,7 +181,8 @@ backend. The 4 is not the OpenSSL version.
 Every package is pinned to an exact version in `mongod-8.0.yaml`. Bumps are reviewed changes to
 that list. The daily `watch.yml` workflow opens a pull request when Wolfi has newer versions, and
 another when MongoDB tags a new 8.0.x or mongodb-js tags a new mongosh, after checking that every
-patch still applies. The table shows the versions 8.0.38-r0 was built with.
+patch still applies. The table shows the versions 8.0.38-r0 was built with. The recipe may pin
+newer ones for the next release.
 
 | Package | Version | Why |
 | --- | --- | --- |
@@ -338,7 +339,6 @@ What is in place:
    The compile runs with downloads disabled.
 5. Tool: melange runs from a pinned image digest (`build.sh`).
 6. `SOURCE_DATE_EPOCH` fixed, no `--stamp`.
-
 7. Python's hash seed fixed for MongoDB's code generators (patch 0004).
 
 `build.sh` records three hashes in `packages/<arch>/SHA256SUMS`:
@@ -579,9 +579,9 @@ as `mongo-tools`.
   reads server status against the published mongod 8.0 image. One smoke test is a known
   exception: `--tlsFIPSMode` neither enables FIPS mode nor fails on Wolfi's Node.js, because
   Wolfi's free packages have no FIPS validated OpenSSL provider.
-- `package.yml` with package `mongosh` builds both architectures in about 10 minutes, tests them, signs them and
-  publishes release `mongosh-v<version>` into the same apk repository. Those releases are never
-  marked as GitHub's latest release, which stays the newest mongod.
+- `package.yml` with package `mongosh` builds both architectures in about 10 minutes, tests
+  them, signs them and publishes release `mongosh-v<version>` into the same apk repository.
+  Those releases are never marked as GitHub's latest release, which stays the newest mongod.
 
 ## 13. mongod-entrypoint
 

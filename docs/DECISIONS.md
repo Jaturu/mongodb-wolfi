@@ -64,10 +64,10 @@ Built in `mongodb-wolfi-docker`.
 
 | Area | Decision |
 | --- | --- |
-| When | Only when a package is released, or as an exception for a serious CVE in the base packages. Never on a daily schedule. |
+| When | Only when a package is released, when the image configuration changes, or as an exception for a serious CVE in the base packages. Never on a daily schedule. |
 | How | apko, from packages.wolfi.dev plus this project's apk repository. |
-| Tags | Fixed: `8.0.38-r0-20261201`, the UTC build date. Moving: `8.0.38-r0` and `8.0`, which follow the newest build. |
+| Tags | Fixed: `8.0.38-r0-20261203`, the UTC build date. Moving: `8.0.38-r0` and `8.0`, which follow the newest build. |
 | Variants | No suffix is minimal: mongod and its libraries, with no shell and no apk. `-dev` adds busybox and apk-tools, following Chainguard's convention. |
 | Root user | `mongod-entrypoint`, a small Go program packaged here, creates the root user on the first start from `MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD` and then turns on `--auth`, as the official image does. It needs no shell, so the minimal image keeps none. |
 | Client image | A separate `mongosh` image with mongosh and Wolfi's mongo-tools, tagged by mongosh's own version. |
-| CVE tracking | Each image's SBOM is rescanned on a schedule. A new fixable High finding opens an issue and can trigger an exception rebuild. |
+| CVE tracking | Each image's SBOM is rescanned on a schedule. A new fixable High or Critical finding opens an issue and can trigger an exception rebuild. |

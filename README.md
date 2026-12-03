@@ -22,8 +22,9 @@ ADD https://jaturu.github.io/mongodb-wolfi/mongodb-wolfi.rsa.pub /etc/apk/keys/
 RUN echo https://jaturu.github.io/mongodb-wolfi >> /etc/apk/repositories && apk add --no-cache mongod-8.0
 ```
 
-`apk add mongosh` installs the shell the same way. MongoDB's database tools (mongodump,
-mongorestore and the rest) are already in Wolfi as `mongo-tools`.
+`apk add mongosh` installs the shell the same way, and `apk add mongod-entrypoint` the
+container entrypoint described below. MongoDB's database tools (mongodump, mongorestore and the
+rest) are already in Wolfi as `mongo-tools`.
 
 The key's sha256 is `bc92fbeb8b4aaad2165fc94fe38fb9fc7b86a04bddc50deca87df1bd6976c0b4`. With
 apko, add the repository URL and the key to `contents.repositories` and `contents.keyring`.
@@ -31,6 +32,35 @@ apko, add the repository URL and the key to `contents.repositories` and `content
 Every release also has the apks, their SBOMs, `SHA256SUMS`, the public key and the test results
 on the [releases page](https://github.com/Jaturu/mongodb-wolfi/releases). Check an apk's
 provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
+
+## Container images
+
+[mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker) builds images from these
+packages with apko, for x86_64 and aarch64:
+
+| Image | Example tags | Contents |
+| --- | --- | --- |
+| `ghcr.io/jaturu/mongod` | `8.0.38-r0-20261203`, `8.0.38-r0`, `8.0` | mongod, `mongod-entrypoint` and the libraries they need. No shell, no package manager. Runs as uid 999 with data in `/data/db` |
+| `ghcr.io/jaturu/mongosh` | `2.14.3-r0-20261201`, `2.14.3-r0`, `2.14` | mongosh and Wolfi's `mongo-tools`, no server. The entrypoint is `mongosh` |
+
+Each tag also has a `-dev` variant that adds busybox and apk-tools. A tag ending in a date is the
+UTC day of that build and never moves. The others follow the newest build. Pin a dated tag or a
+digest when the image must not change.
+
+```sh
+docker pull ghcr.io/jaturu/mongod:8.0
+docker run -d -p 27017:27017 -v mongo-data:/data/db \
+  -v "$PWD/root-password:/run/secrets/mongo-root:ro" \
+  -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD_FILE=/run/secrets/mongo-root \
+  ghcr.io/jaturu/mongod:8.0
+docker run --rm -it --network host ghcr.io/jaturu/mongosh:2.14 mongodb://admin@localhost:27017
+```
+
+With `MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD`, or their `_FILE` variants,
+the first start on an empty data directory creates that user with the `root` role, and every
+start with them set adds `--auth`. Without them mongod runs without access control. Arguments
+replace the default `--bind_ip_all --dbpath /data/db`. The images repository's README covers
+signature checks, the build schedule and a Helm chart.
 
 ## What is here
 
@@ -51,6 +81,9 @@ provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 | `watch.py` | finds new upstream tags and newer Wolfi build packages, run daily by `watch.yml` to open pull requests |
 | `publish.sh` | signs tested packages and lays out the release and apk repository |
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
+| `docs/DECISIONS.md` | the project's choices, each with its reason |
+| `mongodb-wolfi.rsa.pub` | the public key that signs the published packages |
+| `vex/` | OpenVEX statements for NVD matches that do not apply to mongod, used by the package scan |
 | `.github/workflows/` | `release.yml` builds, tests and publishes mongod, `package.yml` does the same for mongosh or mongod-entrypoint. `build.yml` and `test.yml` also run alone |
 
 ## Build it
