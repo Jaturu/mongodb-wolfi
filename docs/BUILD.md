@@ -435,8 +435,7 @@ the lock's hashes. The step goes after the fetch steps, because the SBOM numbers
 pipeline step.
 
 Result for 8.0.38-r0 on x86_64, built at `e6069fb` on a local machine with `--network none`: the
-data hash and the `mongod` hash both match the release. The archive on GHCR for 8.0.38-r0 predates
-`git-repos.tar.zst` and `wheels/` and needs to be generated again.
+data hash and the `mongod` hash both match the release.
 
 Vulnerability scanning: the package carries CPE `cpe:2.3:a:mongodb:mongodb:<version>`, and apko
 copies it into the image SPDX SBOM. Grype matches `mongod` against NVD only when it scans that SBOM
@@ -609,5 +608,4 @@ root user on the first start, as the official mongo image does. It is a small Go
 
 ## 14. Not yet done
 
-- Generating the 8.0.38-r0 inputs archive again with `git-repos.tar.zst` and `wheels/`.
 - An offline rebuild on aarch64, which needs an arm64 machine.
