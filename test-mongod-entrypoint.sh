@@ -22,7 +22,8 @@ start() {
     cid="$(docker run -d -v "$bin":/usr/local/bin/ep:ro -v "$vol":/data/db --entrypoint /usr/local/bin/ep \
         -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD='pass w"rd' "$MONGOD" --bind_ip_all --dbpath /data/db)"
     for _ in $(seq 90); do
-        docker logs "$cid" 2>&1 | grep -q 'Waiting for connections.*27017' && sleep 2 && return 0
+        # grep -q would stop reading early, and pipefail would count docker's broken pipe.
+        docker logs "$cid" 2>&1 | grep 'Waiting for connections.*27017' >/dev/null && sleep 2 && return 0
         sleep 1
     done
     docker logs "$cid" | tail -20
@@ -42,7 +43,8 @@ check "write without a user refused" bash -c \
     "docker run --rm --network container:$cid $MONGOSH --quiet mongodb://127.0.0.1:27017/t --eval 'db.x.insertOne({a: 1})' 2>&1 | grep -q 'requires authentication'"
 check "write as root" bash -c \
     "[ \"\$(docker run --rm --network container:$cid $MONGOSH --quiet '$url' --eval 'db.x.insertOne({a: 1}); print(db.x.countDocuments())')\" = 1 ]"
-docker rm -f "$cid" >/dev/null
+# A clean stop, so the journal holds the write.
+docker stop -t 30 "$cid" >/dev/null && docker rm "$cid" >/dev/null
 start
 check "restart keeps the user and data" bash -c \
     "[ \"\$(docker run --rm --network container:$cid $MONGOSH --quiet '$url' --eval 'print(db.x.countDocuments())')\" = 1 ]"
