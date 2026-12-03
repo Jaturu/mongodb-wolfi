@@ -90,6 +90,14 @@ else
         done >> "$work/cache/gitconfig"
     fi
     echo "GIT_CONFIG_GLOBAL=/var/cache/melange/gitconfig" >> "$work/.build.env"
+    # Bazel runs pip with a fixed environment, but pip still reads /etc/pip.conf. The step goes
+    # after the fetches, since the SBOM numbers sources by step.
+    if [ -d "$inputs/wheels" ]; then
+        cp -r "$inputs/wheels" "$work/cache/wheels"
+        awk '!d && /^  - name: Fetch Bazel dependencies$/ {d=1
+            print "  - runs: printf \"[global]\\nno-index = true\\nfind-links = /var/cache/melange/wheels\\n\" > /etc/pip.conf"}
+            1; END {exit !d}' "$work/$pkg.yaml" > "$work/recipe" && mv "$work/recipe" "$work/$pkg.yaml"
+    fi
     # No network, so anything missing from the archive fails the build.
     docker run --rm --privileged --network none -v "$PWD/$work":/work -w /work "$MELANGE" build "$pkg.yaml" \
         --arch "$arch" --signing-key melange.rsa "${srcdir[@]}" --out-dir packages \

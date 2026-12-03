@@ -90,6 +90,6 @@ jobs:
             --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --annotation "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
             --format go-template='{{.digest}}' \
-            build-packages.txt SHA256SUMS bazel-repo.tar.zst git-repos.tar.zst apks/ sources/)"
+            build-packages.txt SHA256SUMS bazel-repo.tar.zst git-repos.tar.zst apks/ sources/ wheels/)"
           cosign sign --yes "${ref%:*}@$digest"
           echo "$ref@$digest" | tee -a "$GITHUB_STEP_SUMMARY"

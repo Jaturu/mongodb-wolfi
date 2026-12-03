@@ -407,6 +407,11 @@ cosign keyless. Each holds:
 - `sources/`, the MongoDB source tarball and the Bazel binary, checked against the recipe.
 - `bazel-repo.tar.zst`, the build's Bazel repository cache, which holds every external
   dependency by its sha256.
+- `git-repos.tar.zst`, bare clones of the `git_override` modules in `MODULE.bazel`, which Bazel
+  fetches with git and keeps outside the repository cache.
+- `wheels/`, the Python packages pip fetches during the compile, with their dependencies: the
+  files `poetry.lock` pins for CPython 3.11 on the architecture, plus setuptools and wheel to
+  build Cheetah3, which has no wheel.
 - `SHA256SUMS` for all of the above.
 
 ```sh
@@ -416,8 +421,22 @@ cosign verify ghcr.io/jaturu/mongodb-wolfi-inputs@<digest> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-A rebuild from the archive serves `apks/` as a local apk repository and unpacks the repository
-cache into the melange cache directory. `build.sh` does not do that yet.
+To rebuild from a pulled archive, with no network:
+
+```sh
+./build.sh --inputs <dir> --at <build commit> --verify SHA256SUMS x86_64
+```
+
+`build.sh` serves `apks/` as a local apk repository, puts the sources and the repository cache in
+the melange cache directory, redirects git to the bare clones, and adds one recipe step that
+writes `/etc/pip.conf` pointing pip at `wheels/` with the index turned off. Bazel runs pip with a
+fixed environment, so the config file is the only way in. pip still checks every file against
+the lock's hashes. The step goes after the fetch steps, because the SBOM numbers sources by
+pipeline step.
+
+Result for 8.0.38-r0 on x86_64, built at `e6069fb` on a local machine with `--network none`: the
+data hash and the `mongod` hash both match the release. The archive on GHCR for 8.0.38-r0 predates
+`git-repos.tar.zst` and `wheels/` and needs to be generated again.
 
 Vulnerability scanning: the package carries CPE `cpe:2.3:a:mongodb:mongodb:<version>`, and apko
 copies it into the image SPDX SBOM. Grype matches `mongod` against NVD only when it scans that SBOM
@@ -590,5 +609,5 @@ root user on the first start, as the official mongo image does. It is a small Go
 
 ## 14. Not yet done
 
-- Rebuilding from the inputs archive with `build.sh`.
-- The first extended tier results for 8.0.38-r0.
+- Generating the 8.0.38-r0 inputs archive again with `git-repos.tar.zst` and `wheels/`.
+- An offline rebuild on aarch64, which needs an arm64 machine.

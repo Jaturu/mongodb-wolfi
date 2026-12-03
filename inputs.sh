@@ -2,8 +2,8 @@
 # Collects everything a mongod build downloaded, so the release can be rebuilt after upstream moves.
 # Usage: ./inputs.sh <arch> <build log> <cache dir>
 # Writes inputs/<arch>/: build-packages.txt, apks/ (Wolfi signed, exact versions),
-# bazel-repo.tar.zst (Bazel repository cache), git-repos.tar.zst (Bazel's git dependencies)
-# and sources/ (source tarball and Bazel binary).
+# bazel-repo.tar.zst (Bazel repository cache), git-repos.tar.zst (Bazel's git dependencies),
+# sources/ (source tarball and Bazel binary) and wheels/ (Python packages pip fetches).
 set -euo pipefail
 
 [ $# -eq 3 ] || { echo "usage: $0 <arch> <build log> <cache dir>" >&2; exit 2; }
@@ -55,6 +55,56 @@ while read -r remote commit; do
 done
 tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner -cf - git | zstd -q -19 -T0 -o "$out/git-repos.tar.zst"
 rm -rf "$out/git"
+
+# Bazel's Python rules run pip during the build. Keep the files poetry.lock pins for the packages
+# the build files name, with their dependencies, plus setuptools and wheel to build sdists.
+python3 - "$src" "$arch" "$out/wheels" <<'PY'
+import hashlib, json, os, re, sys, tarfile, tomllib, urllib.request
+src, arch, out = sys.argv[1:]
+os.makedirs(out)
+names, lock = set(), None
+with tarfile.open(src) as t:
+    for m in t:
+        p = m.name.split("/", 1)[-1]
+        if p == "poetry.lock":
+            lock = tomllib.load(t.extractfile(m))
+        elif m.isfile() and (p.startswith("bazel/") or p == "buildscripts/BUILD.bazel"
+                             or (p.startswith("src/mongo/") and p.endswith("BUILD.bazel"))):
+            names |= {n.lower() for n in re.findall(r'dependency\(\s*"([^"]+)"', t.extractfile(m).read().decode())}
+pk = {p["name"].lower(): p for p in lock["package"]}
+need, todo = set(), list(names)
+while todo:
+    n = todo.pop().replace("_", "-")
+    if n not in need and n in pk:
+        need.add(n)
+        todo += [k.lower() for k in pk[n].get("dependencies", {})]
+
+def fits(fn):  # a wheel pip would take for CPython 3.11 on this arch
+    if not fn.endswith(".whl"):
+        return False
+    py, abi, plat = fn[:-4].split("-")[-3:]
+    pys = py.split(".")
+    return (any(p in ("py3", "cp311") for p in pys)
+            or (abi == "abi3" and any(p.startswith("cp3") and int(p[3:]) <= 11 for p in pys))) and \
+        (plat == "any" or any(("manylinux" in p or p.startswith("linux_")) and p.endswith(arch) for p in plat.split(".")))
+
+def get(u, sha):
+    data = urllib.request.urlopen(u["url"]).read()
+    assert hashlib.sha256(data).hexdigest() == sha, u["filename"]
+    open(os.path.join(out, u["filename"]), "wb").write(data)
+
+meta = lambda path: json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{path}/json"))
+for n in sorted(need):
+    hashes = {f["file"]: f["hash"].split(":", 1)[1] for f in pk[n]["files"]}
+    urls = [u for u in meta(f"{n}/{pk[n]['version']}")["urls"] if u["filename"] in hashes]
+    sel = [u for u in urls if fits(u["filename"])] or [u for u in urls if u["packagetype"] == "sdist"]
+    for u in sel:
+        get(u, hashes[u["filename"]])
+for n in ("setuptools", "wheel"):
+    u = next(u for u in meta(n)["urls"] if u["filename"].endswith("-py3-none-any.whl"))
+    get(u, u["digests"]["sha256"])
+print(len(os.listdir(out)), "Python files for", len(need), "packages")
+PY
 
 (cd "$out" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS)
 du -sh "$out"
