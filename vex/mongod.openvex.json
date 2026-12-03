@@ -1,0 +1,23 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/Jaturu/mongodb-wolfi/vex/mongod.openvex.json",
+  "author": "mongodb-wolfi",
+  "timestamp": "2026-12-03T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {"name": "CVE-2017-2665"},
+      "products": [{"@id": "pkg:apk/unknown/mongod-8.0"}],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in Red Hat Storage Console's skyring-setup, which writes a database password to a world readable file. mongod contains no such code. NVD lists every MongoDB version because skyring uses MongoDB."
+    },
+    {
+      "vulnerability": {"name": "CVE-2014-8180"},
+      "products": [{"@id": "pkg:apk/unknown/mongod-8.0"}],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is Red Hat Satellite 6 deploying MongoDB without authentication. It is a Satellite configuration, not code in mongod."
+    }
+  ]
+}
