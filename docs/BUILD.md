@@ -561,11 +561,34 @@ as `mongo-tools`.
   reads server status against the published mongod 8.0 image. One smoke test is a known
   exception: `--tlsFIPSMode` neither enables FIPS mode nor fails on Wolfi's Node.js, because
   Wolfi's free packages have no FIPS validated OpenSSL provider.
-- `mongosh.yml` builds both architectures in about 10 minutes, tests them, signs them and
+- `package.yml` with package `mongosh` builds both architectures in about 10 minutes, tests them, signs them and
   publishes release `mongosh-v<version>` into the same apk repository. Those releases are never
   marked as GitHub's latest release, which stays the newest mongod.
 
-## 13. Not yet done
+## 13. mongod-entrypoint
+
+The mongod images use `mongod-entrypoint` as their entrypoint, so a container can create its
+root user on the first start, as the official mongo image does. It is a small Go program in
+`mongod-entrypoint/` that uses only the standard library, packaged by `mongod-entrypoint.yaml`.
+
+- With `MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD` set, or their `_FILE`
+  variants naming a file such as a mounted secret, and no `WiredTiger` file in the data
+  directory, it starts mongod on 127.0.0.1 without access control, creates the user with the
+  `root` role in `admin`, and stops it. It then runs mongod with the given arguments plus
+  `--auth`, as it does on every later start with those variables set.
+- For that first start it leaves out `--auth`, `--bind_ip`, `--bind_ip_all`, `--port`,
+  `--replSet`, `--keyFile`, `--clusterAuthMode` and the TLS mode, and accepts connections
+  without TLS when a certificate is given. Options in a `--config` file are not changed.
+- Setting only one of the two variables is an error. Without them it runs mongod unchanged.
+  Both variables are removed from the environment mongod runs with, and the password is never
+  logged.
+- Unlike the official image there is no `/docker-entrypoint-initdb.d`, since the minimal image
+  has no shell to run scripts with.
+- `test-mongod-entrypoint.sh` checks the first start, access control, a restart and a bad
+  setting in the published mongod image. `package.yml` with package `mongod-entrypoint`
+  publishes release `mongod-entrypoint-v<version>`.
+
+## 14. Not yet done
 
 - Rebuilding from the inputs archive with `build.sh`.
 - The first extended tier results for 8.0.38-r0.

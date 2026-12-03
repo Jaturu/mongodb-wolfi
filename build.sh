@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds an apk with melange, exactly as CI does, and records its hashes.
-# Usage: ./build.sh [--clean] [--verify SHA256SUMS] [--package mongod-8.0|mongosh] [x86_64|aarch64]
+# Usage: ./build.sh [--clean] [--verify SHA256SUMS] [--package mongod-8.0|mongosh|mongod-entrypoint] [x86_64|aarch64]
 #        ./build.sh --inputs DIR --at COMMIT [--verify SHA256SUMS] [x86_64|aarch64]
 # --inputs builds mongod offline from a pulled inputs archive, with the recipe as of COMMIT.
 # Bazel caches persist in .cache/melange so a rerun resumes. --clean builds without them.
@@ -35,6 +35,7 @@ esac
 case "$pkg" in
     mongod-8.0) main=usr/bin/mongod ;;
     mongosh) main=usr/lib/mongosh/bin/mongosh.js ;;
+    mongod-entrypoint) main=usr/bin/mongod-entrypoint ;;
     *) echo "unknown package: $pkg" >&2; exit 2 ;;
 esac
 

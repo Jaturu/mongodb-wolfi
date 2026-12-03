@@ -1,0 +1,46 @@
+package:
+  name: mongod-entrypoint
+  version: "0.1.0"
+  epoch: 0
+  description: Starts mongod and creates the root user on first start, for container images
+  copyright:
+    - license: Apache-2.0
+  target-architecture:
+    - x86_64
+    - aarch64
+
+# Every build package is pinned. Bumps are reviewed changes to this list.
+environment:
+  contents:
+    repositories:
+      - https://packages.wolfi.dev/os
+    keyring:
+      - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+    packages:
+      - busybox=1.38.0-r4
+      - go-1.27=1.27.4-r0
+  environment:
+    CGO_ENABLED: "0"
+    GOFLAGS: -mod=mod -trimpath
+    GOTOOLCHAIN: local
+
+# The source is mongod-entrypoint/ in this repository. It uses only Go's standard library.
+pipeline:
+  - runs: |
+      go vet ./...
+      go test ./...
+      go build -ldflags="-s -w -buildid=" -o "${{targets.contextdir}}/usr/bin/mongod-entrypoint" .
+
+test:
+  environment:
+    contents:
+      repositories:
+        - https://packages.wolfi.dev/os
+      keyring:
+        - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+      packages:
+        - busybox
+  pipeline:
+    - runs: |
+        out="$(MONGO_INITDB_ROOT_USERNAME=x mongod-entrypoint 2>&1 || true)"
+        echo "$out" | grep -q "set both MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD"

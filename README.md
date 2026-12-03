@@ -39,9 +39,11 @@ provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 | `mongod-8.0.yaml` | melange recipe for mongod |
 | `mongod-8.0/*.patch` | the four patches the build needs on Wolfi |
 | `mongosh.yaml` | melange recipe for mongosh |
+| `mongod-entrypoint.yaml`, `mongod-entrypoint/` | melange recipe and Go source of the container entrypoint that creates the root user |
 | `build.sh` | builds a package exactly as CI does and records its hashes, `--package mongosh` for the shell |
 | `test.sh` | runs MongoDB's unit tests and resmoke suites against a mongod build |
 | `test-mongosh.sh` | runs mongosh's own smoke tests and uses it against mongod 8.0 |
+| `test-mongod-entrypoint.sh` | checks root user creation and access control in the mongod image |
 | `test-tiers.yml` | which tests run in the smoke, release and extended tiers |
 | `known-exceptions.yml` | tests expected to fail for this build, each with its reason |
 | `test-patches/` | fixes to upstream tests, applied only when testing |
@@ -49,7 +51,7 @@ provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 | `watch.py` | finds new upstream tags and newer Wolfi build packages, run daily by `watch.yml` to open pull requests |
 | `publish.sh` | signs tested packages and lays out the release and apk repository |
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
-| `.github/workflows/` | `release.yml` builds, tests and publishes mongod, `mongosh.yml` does the same for mongosh. `build.yml` and `test.yml` also run alone |
+| `.github/workflows/` | `release.yml` builds, tests and publishes mongod, `package.yml` does the same for mongosh or mongod-entrypoint. `build.yml` and `test.yml` also run alone |
 
 ## Build it
 

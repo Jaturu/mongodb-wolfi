@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs tested packages with the project key and lays out the release and apk repository.
-# Usage: SIGNING_KEY_B64=... [PACKAGE=mongod-8.0|mongosh] ./publish.sh <packages dir> <results dir>
+# Usage: SIGNING_KEY_B64=... [PACKAGE=mongod-8.0|mongosh|mongod-entrypoint] ./publish.sh <packages dir> <results dir>
 # In:  <packages>/<arch>/ from the build, <results>/**/summary.tsv from the tests.
 # Out: dist/ (release assets, TEST-RESULTS.md) and site/ (the apk repository for Pages).
 set -euo pipefail
@@ -8,8 +8,8 @@ set -euo pipefail
 MELANGE=cgr.dev/chainguard/melange@sha256:5bfe28fbe3770bdf4c9a953f670f6afa08fbb07f1597a70c255b765e97a60299
 KEEP=5   # releases of each package kept in the apk repository. All stay on the releases page.
 PACKAGE="${PACKAGE:-mongod-8.0}"
-# Release tags of each package, as release.yml and mongosh.yml create them.
-TAGS=('^v8\.0\.' '^mongosh-v')
+# Release tags of each package, as release.yml and package.yml create them.
+TAGS=('^v8\.0\.' '^mongosh-v' '^mongod-entrypoint-v')
 
 [ $# -eq 2 ] || { echo "usage: $0 <packages dir> <results dir>" >&2; exit 2; }
 pkgs="$(realpath "$1")" results="$(realpath "$2")"
@@ -86,7 +86,7 @@ cat > site/index.html <<EOF
 <!doctype html>
 <meta charset="utf-8">
 <title>mongodb-wolfi apk repository</title>
-<p>An apk repository for Wolfi with mongod-8.0 and mongosh.</p>
+<p>An apk repository for Wolfi with mongod-8.0, mongosh and mongod-entrypoint.</p>
 <p>Source, build notes and every release: <a href="https://github.com/$GITHUB_REPOSITORY">github.com/$GITHUB_REPOSITORY</a></p>
 EOF
 echo "version=$version"
