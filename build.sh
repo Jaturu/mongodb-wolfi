@@ -79,6 +79,16 @@ else
     # melange's fetch takes a source from the cache when it is named by its sha256.
     for f in "$inputs"/sources/*; do cp "$f" "$work/cache/sha256:$(sha256sum "$f" | cut -d' ' -f1)"; done
     zstd -dc "$inputs/bazel-repo.tar.zst" | tar -x -C "$work/cache"
+    # Bazel's git dependencies are cloned from the archive's bare repositories instead.
+    : > "$work/cache/gitconfig"
+    if [ -f "$inputs/git-repos.tar.zst" ]; then
+        zstd -dc "$inputs/git-repos.tar.zst" | tar -x -C "$work/cache"
+        (cd "$work/cache" && find git -name '*.git' -type d -prune) | while read -r d; do
+            u="${d#git/}"
+            printf '[url "file:///var/cache/melange/%s"]\n\tinsteadOf = https://%s\n' "$d" "${u%.git}"
+        done >> "$work/cache/gitconfig"
+    fi
+    echo "GIT_CONFIG_GLOBAL=/var/cache/melange/gitconfig" >> "$work/.build.env"
     # No network, so anything missing from the archive fails the build.
     docker run --rm --privileged --network none -v "$PWD/$work":/work -w /work "$MELANGE" build "$pkg.yaml" \
         --arch "$arch" --signing-key melange.rsa "${srcdir[@]}" --out-dir packages \
