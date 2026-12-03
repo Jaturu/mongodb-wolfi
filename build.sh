@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds an apk with melange, exactly as CI does, and records its hashes.
 # Usage: ./build.sh [--clean] [--verify SHA256SUMS] [--package mongod-8.0|mongosh] [x86_64|aarch64]
+#        ./build.sh --inputs DIR --at COMMIT [--verify SHA256SUMS] [x86_64|aarch64]
+# --inputs builds mongod offline from a pulled inputs archive, with the recipe as of COMMIT.
 # Bazel caches persist in .cache/melange so a rerun resumes. --clean builds without them.
 # SHA256SUMS in packages/<arch>/ describes the package built last.
 set -euo pipefail
@@ -11,13 +13,17 @@ verify=""
 arch=""
 clean=""
 pkg=mongod-8.0
+inputs=""
+at=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --clean) clean=1; shift ;;
         --verify) verify="$(realpath "$2")"; shift 2 ;;
         --package) pkg="$2"; shift 2 ;;
+        --inputs) inputs="$(realpath "$2")"; shift 2 ;;
+        --at) at="$2"; shift 2 ;;
         x86_64|aarch64) arch="$1"; shift ;;
-        *) echo "usage: $0 [--clean] [--verify SHA256SUMS] [--package NAME] [x86_64|aarch64]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--clean] [--verify SHA256SUMS] [--package NAME] [--inputs DIR --at COMMIT] [x86_64|aarch64]" >&2; exit 2 ;;
     esac
 done
 case "${arch:-$(uname -m)}" in
@@ -50,9 +56,37 @@ mkdir -p "$cache"
 srcdir=()
 [ ! -d "$pkg" ] || srcdir=(--source-dir "$pkg")
 printf 'MONGO_JOBS=%s\n' "${MONGO_JOBS:-12}" > .build.env
-docker run --rm --privileged -v "$PWD":/work -w /work "$MELANGE" build "$pkg.yaml" \
-    --arch "$arch" --signing-key melange.rsa "${srcdir[@]}" --out-dir packages \
-    --env-file .build.env --cache-dir "/work/$cache" --runner bubblewrap
+if [ -z "$inputs" ]; then
+    docker run --rm --privileged -v "$PWD":/work -w /work "$MELANGE" build "$pkg.yaml" \
+        --arch "$arch" --signing-key melange.rsa "${srcdir[@]}" --out-dir packages \
+        --env-file .build.env --cache-dir "/work/$cache" --runner bubblewrap
+else
+    [ "$pkg" = mongod-8.0 ] && [ -n "$at" ] || { echo "--inputs needs --at COMMIT and builds mongod-8.0" >&2; exit 2; }
+    command -v zstd >/dev/null || { echo "--inputs needs zstd" >&2; exit 1; }
+    (cd "$inputs" && sha256sum -c --quiet SHA256SUMS)
+    # The recipe as of COMMIT, with the archive as its only package repository and cache.
+    work="$(mktemp -d -p .cache inputs.XXXXXX)"
+    echo "work directory: $work"
+    git archive "$at" "$pkg.yaml" "$pkg" | tar -x -C "$work"
+    cp melange.rsa melange.rsa.pub .build.env "$work/"
+    mkdir -p "$work/repo/$arch" "$work/cache" "$work/packages/$arch"
+    cp "$inputs"/apks/*.apk "$work/repo/$arch/"
+    mapfile -t apks < <(cd "$work" && ls "repo/$arch"/*.apk)
+    docker run --rm -v "$PWD/$work":/work -w /work "$MELANGE" index --arch "$arch" \
+        --signing-key melange.rsa -o "repo/$arch/APKINDEX.tar.gz" "${apks[@]}"
+    sed -i -e 's|https://packages.wolfi.dev/os/wolfi-signing.rsa.pub|/work/melange.rsa.pub|' \
+        -e 's|https://packages.wolfi.dev/os$|/work/repo|' "$work/$pkg.yaml"
+    # melange's fetch takes a source from the cache when it is named by its sha256.
+    for f in "$inputs"/sources/*; do cp "$f" "$work/cache/sha256:$(sha256sum "$f" | cut -d' ' -f1)"; done
+    zstd -dc "$inputs/bazel-repo.tar.zst" | tar -x -C "$work/cache"
+    # No network, so anything missing from the archive fails the build.
+    docker run --rm --privileged --network none -v "$PWD/$work":/work -w /work "$MELANGE" build "$pkg.yaml" \
+        --arch "$arch" --signing-key melange.rsa "${srcdir[@]}" --out-dir packages \
+        --env-file .build.env --cache-dir /work/cache --runner bubblewrap \
+        --git-commit "$(git rev-parse "$at")"
+    rm -f "packages/$arch/$pkg"-[0-9]*.apk
+    cp "$work/packages/$arch/$pkg"-[0-9]*.apk "packages/$arch/"
+fi
 rm -f .build.env
 
 out="packages/$arch"
