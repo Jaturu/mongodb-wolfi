@@ -33,7 +33,7 @@ case "${arch:-$(uname -m)}" in
 esac
 # The file whose hash is recorded next to the data hash.
 case "$pkg" in
-    mongod-8.0) main=usr/bin/mongod ;;
+    mongod-8.0|mongod-9.0) main=usr/bin/mongod ;;
     mongosh) main=usr/lib/mongosh/bin/mongosh.js ;;
     mongod-entrypoint) main=usr/bin/mongod-entrypoint ;;
     *) echo "unknown package: $pkg" >&2; exit 2 ;;
