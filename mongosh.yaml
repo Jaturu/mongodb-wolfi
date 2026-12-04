@@ -25,7 +25,7 @@ environment:
       - bash=5.3-r15
       - binutils=2.47-r4
       - busybox=1.38.0-r4
-      - ca-certificates-bundle=20261020-r1
+      - ca-certificates-bundle=20261118-r0
       - gcc=16.2.0-r5
       - glibc-2.44-dev=2.44-r31
       - krb5-dev=1.22.3-r0
