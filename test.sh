@@ -58,6 +58,7 @@ docker run --rm -i --ulimit memlock=-1 \
     -v "$PWD/packages":/packages:ro \
     -v "$PWD/test-results":/results \
     -v "$tests/known-exceptions.yml":/known-exceptions.yml:ro \
+    -v "$tests/python-packages.txt":/python-packages.txt:ro \
     -v "$tests/patches":/test-patches:ro \
     -v "$PWD/.cache/test-generate.sh":/tmp/generate.sh:ro \
     -e PKG="$pkg" -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
@@ -189,8 +190,8 @@ resmoke)
         while read -r t; do [ -x "$t" ] || { echo "missing $t" >&2; exit 1; }; done < /tmp/integration_tests.txt
         ;;
     esac
-    # MongoDB's own Python 3.11, which Bazel already fetched. Poetry fails to build some of
-    # the lock's old source-only packages, so pip installs resmoke's needs at the lock's versions.
+    # MongoDB's own Python, which Bazel already fetched. Poetry fails to build some of the
+    # lock's old source-only packages, so pip installs resmoke's needs at the lock's versions.
     step "resmoke's Python environment"
     "$(bazel info output_base)/external/_main~setup_mongo_python_toolchains~py_host/dist/bin/python3" \
         -m venv /tmp/venv
@@ -209,13 +210,7 @@ for p in tomllib.load(open("poetry.lock", "rb"))["package"]:
 for name, v in sorted(best.items()):
     print(f"{name}=={v}")
 PY
-    pip install --disable-pip-version-check -c /tmp/constraints.txt \
-        pymongo PyYAML requests psutil typing-extensions tenacity typer ocspresponder ocspbuilder \
-        flask Werkzeug jinja2 mock distro dnspython retry pyzstd packaging opentelemetry-api \
-        opentelemetry-sdk opentelemetry-exporter-otlp-proto-common evergreen-py shrub-py curatorbin \
-        GitPython structlog pydantic click inject proxy-protocol PyGithub docker mongomock pkce \
-        oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt \
-        cryptography pyOpenSSL
+    pip install --disable-pip-version-check -c /tmp/constraints.txt -r /python-packages.txt
     # resmoke normally writes this from git, which a source tarball does not have.
     mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
     rc=0
