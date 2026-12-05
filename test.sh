@@ -168,6 +168,12 @@ resmoke)
         bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge \
         bazel-bin/src/mongo/tools/mongosentry_tool/mongosentry \
         bazel-bin/src/third_party/wiredtiger/wt /tmp/install/bin/
+    # 9.0 generates the test certificates at build time, where 8.0 keeps them in the tree.
+    if [ -f x509/BUILD.bazel ]; then
+        step "generating the test certificates"
+        bazel build "${build_flags[@]}" //x509:generate_main_certificates
+        mkdir -p /tmp/install/bin/x509 && cp -rL bazel-bin/x509/. /tmp/install/bin/x509/
+    fi
     export PATH="/tmp/install/bin:$PATH"
     extra_args=()
     case " $suites " in *" dbtest "*)
