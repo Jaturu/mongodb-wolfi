@@ -1,0 +1,19 @@
+--- a/src/mongo/db/server_options_test.cpp
++++ b/src/mongo/db/server_options_test.cpp
+@@ -1596,6 +1596,7 @@
+     const std::string _configName;
+ };
+ 
++#ifndef MONGO_CONFIG_EXT_SIG_SECURE
+ class ExtensionsSignaturePubKeyPathOptionTest : public ParseAndSetupStringPathParameterOptionTest {
+ public:
+     ExtensionsSignaturePubKeyPathOptionTest()
+@@ -1629,6 +1630,8 @@
+                                     {ErrorCodes::BadValue, "the provided file does not exist"});
+ }
+ 
++#endif
++
+ class ExtensionsConfigPathOptionTest : public ParseAndSetupStringPathParameterOptionTest {
+ public:
+     ExtensionsConfigPathOptionTest()

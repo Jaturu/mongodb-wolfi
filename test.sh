@@ -58,6 +58,7 @@ docker run --rm -i --ulimit memlock=-1 \
     -v "$PWD/packages":/packages:ro \
     -v "$PWD/test-results":/results \
     -v "$tests/known-exceptions.yml":/known-exceptions.yml:ro \
+    -v "$tests/python-packages.txt":/python-packages.txt:ro \
     -v "$tests/patches":/test-patches:ro \
     -v "$PWD/.cache/test-generate.sh":/tmp/generate.sh:ro \
     -e PKG="$pkg" -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
@@ -167,6 +168,12 @@ resmoke)
         bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge \
         bazel-bin/src/mongo/tools/mongosentry_tool/mongosentry \
         bazel-bin/src/third_party/wiredtiger/wt /tmp/install/bin/
+    # 9.0 generates the test certificates at build time, where 8.0 keeps them in the tree.
+    if [ -f x509/BUILD.bazel ]; then
+        step "generating the test certificates"
+        bazel build "${build_flags[@]}" //x509:generate_main_certificates
+        mkdir -p /tmp/install/bin/x509 && cp -rL bazel-bin/x509/. /tmp/install/bin/x509/
+    fi
     export PATH="/tmp/install/bin:$PATH"
     extra_args=()
     case " $suites " in *" dbtest "*)
@@ -179,8 +186,9 @@ resmoke)
     case " $suites " in *" integration_tests_"*)
         # Found the way MongoDB's Bazel wrapper finds them, keeping those this build supports.
         step "building the C++ integration tests"
-        bazel cquery "kind(extract_debuginfo_test, attr(tags, '\\bmongo_integration_test\\b', //src/...))" \
-            --output=starlark --starlark:file=bazel/wrapper_hook/target_compatable.cquery \
+        # Some 9.0 targets reference enterprise packages, so the query goes on past them.
+        { bazel cquery "kind(extract_debuginfo_test, attr(tags, '\\bmongo_integration_test\\b', //src/...))" \
+            --output=starlark --starlark:file=bazel/wrapper_hook/target_compatable.cquery --keep_going || true; } \
             | awk '$2 == "True" {sub(/^@+/, "", $1); print $1}' > /tmp/integration_labels.txt
         mapfile -t labels < /tmp/integration_labels.txt
         [ "${#labels[@]}" -gt 0 ] || { echo "no integration tests found" >&2; exit 1; }
@@ -189,8 +197,8 @@ resmoke)
         while read -r t; do [ -x "$t" ] || { echo "missing $t" >&2; exit 1; }; done < /tmp/integration_tests.txt
         ;;
     esac
-    # MongoDB's own Python 3.11, which Bazel already fetched. Poetry fails to build some of
-    # the lock's old source-only packages, so pip installs resmoke's needs at the lock's versions.
+    # MongoDB's own Python, which Bazel already fetched. Poetry fails to build some of the
+    # lock's old source-only packages, so pip installs resmoke's needs at the lock's versions.
     step "resmoke's Python environment"
     "$(bazel info output_base)/external/_main~setup_mongo_python_toolchains~py_host/dist/bin/python3" \
         -m venv /tmp/venv
@@ -209,13 +217,7 @@ for p in tomllib.load(open("poetry.lock", "rb"))["package"]:
 for name, v in sorted(best.items()):
     print(f"{name}=={v}")
 PY
-    pip install --disable-pip-version-check -c /tmp/constraints.txt \
-        pymongo PyYAML requests psutil typing-extensions tenacity typer ocspresponder ocspbuilder \
-        flask Werkzeug jinja2 mock distro dnspython retry pyzstd packaging opentelemetry-api \
-        opentelemetry-sdk opentelemetry-exporter-otlp-proto-common evergreen-py shrub-py curatorbin \
-        GitPython structlog pydantic click inject proxy-protocol PyGithub docker mongomock pkce \
-        oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt \
-        cryptography pyOpenSSL
+    pip install --disable-pip-version-check -c /tmp/constraints.txt -r /python-packages.txt
     # resmoke normally writes this from git, which a source tarball does not have.
     mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
     rc=0
@@ -233,7 +235,11 @@ PY
         SUITE="$suite" python - <<'PY'
 import glob, os, yaml
 suite = os.environ["SUITE"]
-cfg = yaml.safe_load(open(f"buildscripts/resmokeconfig/suites/{suite}.yml"))
+# 9.0 moved some suites to generated matrix suites.
+path = next(p for p in (f"buildscripts/resmokeconfig/suites/{suite}.yml",
+                        f"buildscripts/resmokeconfig/matrix_suites/generated_suites/{suite}.yml")
+            if os.path.exists(p))
+cfg = yaml.safe_load(open(path))
 known = yaml.safe_load(open("/known-exceptions.yml"))["resmoke"]
 skip = [e["test"] for e in (known.get(suite) or [])]
 selector = cfg.setdefault("selector", {}) or {}
