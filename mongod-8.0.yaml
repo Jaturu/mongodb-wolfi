@@ -36,7 +36,7 @@ environment:
       # Same major version as MongoDB's own 8.0 toolchain (GCC 11.3).
       - gcc-11=11.5.0-r12
       - git=2.56.1-r4
-      - glibc-2.44-dev=2.44-r31
+      - glibc-2.44-dev=2.44-r32
       - gnutar=1.35-r16
       - grep=3.12-r12
       - gzip=1.15-r3

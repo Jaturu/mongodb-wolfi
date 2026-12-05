@@ -37,7 +37,7 @@ environment:
       # Same compiler as Chainguard's mongod-9.0.
       - gcc-14=14.4.0-r2
       - git=2.56.1-r4
-      - glibc-2.44-dev=2.44-r31
+      - glibc-2.44-dev=2.44-r32
       - gnutar=1.35-r16
       - grep=3.12-r12
       - gzip=1.15-r3
