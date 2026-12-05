@@ -1,7 +1,7 @@
 name: package
 
 # Builds mongosh or mongod-entrypoint on both architectures, tests it, including against the
-# published mongod image, then signs it and publishes it next to mongod-8.0 in the apk repository.
+# published mongod image, then signs and publishes it next to the mongod packages.
 on:
   workflow_dispatch:
     inputs:

@@ -1,0 +1,179 @@
+package:
+  name: mongod-9.0
+  version: "9.0.8"
+  epoch: 0
+  description: MongoDB server daemon, built from source with Wolfi's gcc-14
+  copyright:
+    - license: SSPL-1.0
+  cpe:
+    vendor: mongodb
+    product: mongodb
+  target-architecture:
+    - x86_64
+    - aarch64
+  dependencies:
+    provides:
+      - mongod=${{package.full-version}}
+
+# Every build package is pinned. Bumps are reviewed changes to this list.
+environment:
+  contents:
+    repositories:
+      - https://packages.wolfi.dev/os
+    keyring:
+      - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+    packages:
+      - bash=5.3-r15
+      - binutils=2.47-r4
+      - busybox=1.38.0-r4
+      - ca-certificates-bundle=20261118-r0
+      - coreutils=9.12-r8
+      - curl-dev=8.23.0-r5
+      - diffutils=3.12-r11
+      - fd=10.5.2-r1
+      - file=5.48-r5
+      - findutils=4.11.0-r6
+      - gawk=5.4.2-r1
+      # Same compiler as Chainguard's mongod-9.0.
+      - gcc-14=14.4.0-r2
+      - git=2.56.1-r4
+      - glibc-2.44-dev=2.44-r31
+      - gnutar=1.35-r16
+      - grep=3.12-r12
+      - gzip=1.15-r3
+      - libatomic=16.2.0-r5
+      - lld-23=23.1.7-r0
+      - openssl-4.0-dev=4.0.4-r0
+      - patch=2.8.1-r2
+      - py3.12-pyyaml=6.0.4-r0
+      - python-3.12=3.12.16_git20261116-r0
+      - ripgrep=16.0.0-r2
+      - sed=4.10-r6
+      - unzip=6.0-r9
+      - xz=5.8.5-r0
+      - xz-dev=5.8.5-r0
+      - zip=3.0-r12
+  environment:
+    # Commit date of the source tag, so nothing in the build depends on the build time.
+    SOURCE_DATE_EPOCH: "1794359008"
+
+vars:
+  # Tag r9.0.8.
+  commit: ace0d09a96a9186dbcdc4570a66fc702666aae65
+  bazel-version: 7.5.0-mongo_90b8a7b661
+  # MongoDB's Bazel build, the one .bazeliskrc in the source tree names.
+  bazel-base: https://mdb-build-public.s3.amazonaws.com/bazel_binary_waterfall_builds/90b8a7b661043fc7241aecddd17d39e75c8efd23
+
+pipeline:
+  - uses: fetch
+    with:
+      uri: https://github.com/mongodb/mongo/archive/${{vars.commit}}.tar.gz
+      expected-sha256: c09f50ff81fc19d674e84522df5a9fd136a5091e4d9f8e345631fc0b6c208833
+
+  # Run MongoDB's Bazel directly. Through bazelisk, tools/bazel would contact MongoDB's
+  # remote build service and install Python packages without pinned hashes.
+  - if: ${{build.arch}} == 'x86_64'
+    uses: fetch
+    with:
+      uri: ${{vars.bazel-base}}/${{vars.bazel-version}}/bazel-${{vars.bazel-version}}-linux-x86_64
+      expected-sha256: 3ea0252a7b54658ccf8d0a97eedb1a3c7f9e07075b0b4a1589ad6500b0e43713
+      extract: false
+  - if: ${{build.arch}} == 'aarch64'
+    uses: fetch
+    with:
+      uri: ${{vars.bazel-base}}/${{vars.bazel-version}}/bazel-${{vars.bazel-version}}-linux-arm64
+      expected-sha256: 8469a618b5a898b783c492fc2388dd56ba8dd9f595feed3cd9465fec26954de7
+      extract: false
+
+  - uses: patch
+    with:
+      patches: 0001-openssl-4.0.patch 0002-fixed-python-hash-seed.patch 0003-grpc-openssl-4.0.patch
+
+  # The caches live in melange's cache directory, so an interrupted build resumes from the
+  # actions it finished. Cached outputs are keyed by their exact inputs.
+  - name: Bazel flags
+    runs: |
+      install -Dm755 bazel-${{vars.bazel-version}}-linux-* "$HOME/.wolfi/bazel"
+      cat > .bazelrc.wolfi <<EOF
+      common --config=local
+      common --config=opt
+      common --//bazel/config:running_through_bazelisk
+      common --//bazel/config:release=True
+      common --define=MONGO_VERSION=${{package.version}}
+      common --build_enterprise=False
+      common --compiler_type=gcc
+      common --config=native_toolchain
+      common --repo_env=CC=/usr/bin/gcc-14
+      common --repo_env=CXX=/usr/bin/g++-14
+      common --debug_symbols=False
+      common --fission=no
+      common --disable_warnings_as_errors=True
+      common --remote_cache=
+      common --remote_executor=
+      common --bes_backend=
+      common --repository_cache=/var/cache/melange/bazel-repo
+      common --disk_cache=/var/cache/melange/bazel-disk
+      EOF
+
+  # Files MongoDB's tools/bazel wrapper generates before each build: header lists for
+  # every source directory and the resmoke suite map. Wolfi's fd and rg replace the
+  # binaries the wrapper would download.
+  - name: Generate Bazel files
+    runs: |
+      FD_PATH=/usr/bin/fd RG_PATH=/usr/bin/rg python3 - <<'PY'
+      import sys
+      from pathlib import Path
+      sys.path.insert(0, ".")
+      from bazel.auto_header.auto_header import gen_auto_headers
+      from bazel.auto_header.gen_all_headers import spawn_all_headers_thread
+      from bazel.resmoke.derive_suite_selectors import gen_suite_selectors
+      root = Path(".").resolve()
+      thread, all_headers = spawn_all_headers_thread(root)
+      auto_headers = gen_auto_headers(root)
+      thread.join()
+      suites = gen_suite_selectors(root)
+      for name, r in (("all headers", all_headers), ("auto headers", auto_headers), ("suites", suites)):
+          print(name, r.get("ok"), r.get("err"))
+      sys.exit(0 if all(r.get("ok") for r in (all_headers, auto_headers, suites)) else 1)
+      PY
+
+  # Every download Bazel needs happens here, checked against the hashes in the source tree.
+  # An analysis-only build also fetches what toolchain and platform resolution need.
+  - name: Fetch Bazel dependencies
+    runs: |
+      "$HOME/.wolfi/bazel" --output_user_root="$HOME/bazel-root" --bazelrc=.bazelrc.wolfi \
+        build --nobuild //src/mongo/db:mongod
+
+  - name: Build mongod
+    runs: |
+      "$HOME/.wolfi/bazel" --output_user_root="$HOME/bazel-root" --bazelrc=.bazelrc.wolfi \
+        build --repository_disable_download \
+        --jobs=${MONGO_JOBS:-12} --local_resources=cpu=${MONGO_JOBS:-12} \
+        //src/mongo/db:mongod
+      echo "disk: workspace $(du -sh . | cut -f1), bazel root $(du -sh "$HOME/bazel-root" | cut -f1)"
+
+  - runs: |
+      install -Dm755 "$(readlink -f bazel-bin/src/mongo/db/mongod)" "${{targets.contextdir}}/usr/bin/mongod"
+      install -Dm644 LICENSE-Community.txt "${{targets.contextdir}}/usr/share/licenses/${{package.name}}/LICENSE-Community.txt"
+
+  - uses: strip
+
+test:
+  # The package's runtime dependencies come from Wolfi, plus a shell for the test script.
+  environment:
+    contents:
+      repositories:
+        - https://packages.wolfi.dev/os
+      keyring:
+        - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+      packages:
+        - busybox
+  pipeline:
+    - runs: |
+        mongod --version
+        mongod --version | grep -q '"version": "${{package.version}}"'
+        mkdir -p /tmp/db
+        mongod --dbpath /tmp/db --bind_ip 127.0.0.1 --port 27018 --fork --logpath /tmp/mongod.log
+        sleep 3
+        grep -q "Waiting for connections" /tmp/mongod.log
+        mongod --dbpath /tmp/db --shutdown

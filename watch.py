@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Moves a recipe to its newest upstream release, or the pinned build packages to Wolfi's newest.
 
-Usage: ./watch.py mongod|mongosh|packages
+Usage: ./watch.py mongod-<version>|mongosh|packages
 Edits the recipes in place and writes the pull request text to $SUMMARY (watch-summary.md).
 Nothing is built here. The pull request shows the change, the release workflow builds it.
 """
+import glob
 import hashlib
 import json
 import os
@@ -16,7 +17,9 @@ import tempfile
 import urllib.request
 
 WOLFI = "cgr.dev/chainguard/wolfi-base@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7"
-RECIPES = ["mongod-8.0.yaml", "mongosh.yaml", "mongod-entrypoint.yaml"]
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+MONGOD = sorted(r.removesuffix(".yaml") for r in glob.glob("mongod-[0-9]*.yaml"))
+RECIPES = [f"{m}.yaml" for m in MONGOD] + ["mongosh.yaml", "mongod-entrypoint.yaml"]
 SUMMARY = os.environ.get("SUMMARY", "watch-summary.md")
 
 
@@ -111,14 +114,15 @@ def apply_patches(tarball, patches):
     return lines, bazel
 
 
-def mongod():
-    recipe = "mongod-8.0.yaml"
-    r = source_bump(recipe, "mongodb/mongo", r"r(8)\.(0)\.(\d+)", "r", "mongo/archive/")
+def mongod(pkg):
+    recipe = f"{pkg}.yaml"
+    major, minor = pkg.removeprefix("mongod-").split(".")
+    r = source_bump(recipe, "mongodb/mongo", rf"r({major})\.({minor})\.(\d+)", "r", "mongo/archive/")
     if not r:
         return
     text, old, new, tag, commit, tarball = r
-    patches = [f"mongod-8.0/{p}" for p in re.search(r"^ *patches: (.*)$", text, re.M).group(1).split()]
-    patches += sorted(f"test-patches/{p}" for p in os.listdir("test-patches") if p.endswith(".patch"))
+    patches = [f"{pkg}/{p}" for p in re.search(r"^ *patches: (.*)$", text, re.M).group(1).split()]
+    patches += sorted(glob.glob(f"tests/{pkg}/patches/*.patch"))
     lines, bazel = apply_patches(tarball, patches)
     os.remove(tarball)
 
@@ -139,7 +143,7 @@ def mongod():
     open(recipe, "w").write(text)
 
     with open(SUMMARY, "w") as s:
-        s.write(f"# mongod {new}\n\n")
+        s.write(f"# {pkg} {new}\n\n")
         s.write(f"MongoDB tagged [{tag}](https://github.com/mongodb/mongo/releases/tag/{tag}) at "
                 f"`{commit}`. The recipe moves from {old} to {new}, with the new source hash and "
                 f"commit date.\n\n")
@@ -232,7 +236,9 @@ def packages():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("mongod", "mongosh", "packages"):
+    if len(sys.argv) != 2 or sys.argv[1] not in (*MONGOD, "mongosh", "packages"):
         sys.exit(__doc__)
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    {"mongod": mongod, "mongosh": mongosh, "packages": packages}[sys.argv[1]]()
+    if sys.argv[1] in MONGOD:
+        mongod(sys.argv[1])
+    else:
+        {"mongosh": mongosh, "packages": packages}[sys.argv[1]]()

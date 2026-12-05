@@ -1,14 +1,14 @@
 # mongodb-wolfi
 
-MongoDB 8.0 (`mongod`) and the MongoDB Shell (`mongosh`) built from source as
+MongoDB 8.0 and 9.0 (`mongod`) and the MongoDB Shell (`mongosh`) built from source as
 [Wolfi](https://wolfi.dev) apks with [melange](https://github.com/chainguard-dev/melange), tested
 with MongoDB's own tests on every release, and published as a signed apk repository. Container
 images and a Helm chart that use these packages live in
 [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
 
 MongoDB publishes no Wolfi build, and the official `mongo` image carries the shell, the database
-tools and an Ubuntu base. This package carries `mongod` alone, built with Wolfi's `gcc-11` and
-linked against Wolfi's glibc, libstdc++, OpenSSL 4.0 and libcurl. It is for Wolfi and images
+tools and an Ubuntu base. These packages carry `mongod` alone, built with Wolfi's GCC (`gcc-11`
+for 8.0, `gcc-14` for 9.0) and linked against Wolfi's glibc, libstdc++, OpenSSL 4.0 and libcurl. It is for Wolfi and images
 built from Wolfi packages. It is glibc based, so it does not install on Alpine or other musl
 distributions.
 
@@ -21,6 +21,9 @@ FROM cgr.dev/chainguard/wolfi-base
 ADD https://jaturu.github.io/mongodb-wolfi/mongodb-wolfi.rsa.pub /etc/apk/keys/
 RUN echo https://jaturu.github.io/mongodb-wolfi >> /etc/apk/repositories && apk add --no-cache mongod-8.0
 ```
+
+`mongod-9.0` installs MongoDB 9.0 the same way. Each MongoDB line is its own package, so an
+upgrade between lines is a deliberate change of package name.
 
 `apk add mongosh` installs the shell the same way, and `apk add mongod-entrypoint` the
 container entrypoint described below. MongoDB's database tools (mongodump, mongorestore and the
@@ -40,7 +43,7 @@ packages with apko, for x86_64 and aarch64:
 
 | Image | Example tags | Contents |
 | --- | --- | --- |
-| `ghcr.io/jaturu/mongod` | `8.0.38-r0-20261203`, `8.0.38-r0`, `8.0` | mongod, `mongod-entrypoint` and the libraries they need. No shell, no package manager. Runs as uid 999 with data in `/data/db` |
+| `ghcr.io/jaturu/mongod` | `8.0.38-r0-20261203`, `8.0.38-r0`, `8.0`, `9.0` | mongod, `mongod-entrypoint` and the libraries they need. No shell, no package manager. Runs as uid 999 with data in `/data/db` |
 | `ghcr.io/jaturu/mongosh` | `2.14.3-r0-20261201`, `2.14.3-r0`, `2.14` | mongosh and Wolfi's `mongo-tools`, no server. The entrypoint is `mongosh` |
 
 Each tag also has a `-dev` variant that adds busybox and apk-tools. A tag ending in a date is the
@@ -66,17 +69,17 @@ signature checks, the build schedule and a Helm chart.
 
 | Path | Purpose |
 | --- | --- |
-| `mongod-8.0.yaml` | melange recipe for mongod |
-| `mongod-8.0/*.patch` | the four patches the build needs on Wolfi |
+| `mongod-<line>.yaml` | melange recipe for one MongoDB line, `mongod-8.0.yaml` and `mongod-9.0.yaml` |
+| `mongod-<line>/*.patch` | the patches that line needs on Wolfi |
 | `mongosh.yaml` | melange recipe for mongosh |
 | `mongod-entrypoint.yaml`, `mongod-entrypoint/` | melange recipe and Go source of the container entrypoint that creates the root user |
-| `build.sh` | builds a package exactly as CI does and records its hashes, `--package mongosh` for the shell |
+| `build.sh` | builds a package exactly as CI does and records its hashes, `--package mongod-9.0` or `--package mongosh` for the others |
 | `test.sh` | runs MongoDB's unit tests and resmoke suites against a mongod build |
-| `test-mongosh.sh` | runs mongosh's own smoke tests and uses it against mongod 8.0 |
+| `test-mongosh.sh` | runs mongosh's own smoke tests and uses it against mongod |
 | `test-mongod-entrypoint.sh` | checks root user creation and access control in the mongod image |
-| `test-tiers.yml` | which tests run in the smoke, release and extended tiers |
-| `known-exceptions.yml` | tests expected to fail for this build, each with its reason |
-| `test-patches/` | fixes to upstream tests, applied only when testing |
+| `tests/<package>/tiers.yml` | which tests run in the smoke, release and extended tiers |
+| `tests/<package>/known-exceptions.yml` | tests expected to fail for that build, each with its reason |
+| `tests/<package>/patches/` | fixes to upstream tests, applied only when testing |
 | `inputs.sh` | collects a build's downloads for the inputs archive on GHCR, run by `inputs.yml` after each release |
 | `watch.py` | finds new upstream tags and newer Wolfi build packages, run daily by `watch.yml` to open pull requests |
 | `publish.sh` | signs tested packages and lays out the release and apk repository |
@@ -93,7 +96,8 @@ smaller machines. The job count does not change the output.
 
 ```sh
 git clone https://github.com/Jaturu/mongodb-wolfi && cd mongodb-wolfi
-./build.sh x86_64          # or aarch64, on an aarch64 machine
+./build.sh x86_64          # mongod-8.0. Or aarch64, on an aarch64 machine
+./build.sh --package mongod-9.0 x86_64
 cat packages/x86_64/SHA256SUMS
 ```
 
@@ -103,12 +107,14 @@ the project's signature, so it cannot match a rebuild. `docs/BUILD.md` section 8
 
 ## In short
 
-- MongoDB's Bazel build downloads a prebuilt GCC 11 toolchain picked by host distro. Wolfi is not
-  on that list, so `0001` makes Bazel use Wolfi's `gcc-11` and binutils instead.
-- `0002` removes enterprise module labels that the community source tree still references.
-- `0003` updates `mongod`'s TLS code for OpenSSL 4.0, Wolfi's current OpenSSL.
-- `0004` fixes Python's hash seed for MongoDB's code generators, which makes the build
-  reproducible.
+- MongoDB's Bazel build downloads a prebuilt GCC toolchain picked by host distro. Wolfi is not
+  on that list. For 8.0, `0001` makes Bazel use Wolfi's `gcc-11` and binutils instead. 9.0 has a
+  native toolchain setting, so the recipe points it at Wolfi's `gcc-14` without a patch.
+- 8.0's `0002` removes enterprise module labels that the community source tree still references.
+- An OpenSSL 4.0 patch updates `mongod`'s TLS code for Wolfi's current OpenSSL. 9.0 has a second
+  one for the gRPC library it bundles.
+- A hash seed patch fixes Python's hash seed for MongoDB's code generators, which makes the
+  build reproducible.
 - Every input is pinned: the source by commit and sha256, MongoDB's Bazel binary by sha256, and
   every build package by exact version. Bazel downloads its dependencies in one step, and the
   compile then runs with downloads disabled.
@@ -124,5 +130,5 @@ package.
 ## License
 
 The recipe, scripts and workflows are under the Apache License 2.0 in `LICENSE`. The patches in
-`mongod-8.0/` and `test-patches/` modify MongoDB source and are under MongoDB's own license, the
+`mongod-8.0/`, `mongod-9.0/` and `tests/*/patches/` modify MongoDB source and are under MongoDB's own license, the
 Server Side Public License (SSPL) v1. The built package includes MongoDB's license text.

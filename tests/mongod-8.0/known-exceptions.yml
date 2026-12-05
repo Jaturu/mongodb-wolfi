@@ -3,13 +3,6 @@
 # should be removed once the reason no longer holds.
 # Unit test case names, as - test: <name>, with a reason.
 unit: []
-# mongosh's built-in smoke tests (mongosh --smokeTests), by name.
-mongosh_smoke:
-  - test: crypto_fips_md5
-    reason: >-
-      Expects --tlsFIPSMode to either enable OpenSSL's FIPS mode or fail. Wolfi's Node.js
-      starts without either, so MD5 still works. FIPS mode needs a FIPS validated OpenSSL
-      provider, which Wolfi's free packages do not include.
 resmoke:
   # Left out of every suite that would run them, such as core and its passthroughs.
   any_suite:

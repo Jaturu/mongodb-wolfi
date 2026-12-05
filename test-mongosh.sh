@@ -11,7 +11,7 @@ arch="$1"
 cd "$(dirname "$0")"
 mkdir -p test-results
 : > test-results/summary.tsv
-skip="$(awk '/^mongosh_smoke:/{s=1; next} /^[a-z]/{s=0} s && /- test:/{print $3}' known-exceptions.yml | paste -sd' ')"
+skip="$(awk '/^mongosh_smoke:/{s=1; next} /^[a-z]/{s=0} s && /- test:/{print $3}' tests/mongosh/known-exceptions.yml | paste -sd' ')"
 
 cid="$(docker run -d "$MONGOD")"
 trap 'docker rm -f "$cid" >/dev/null' EXIT

@@ -1,0 +1,59 @@
+diff -ruN a/bazel/config/generate_config_header.bzl b/bazel/config/generate_config_header.bzl
+--- a/bazel/config/generate_config_header.bzl
++++ b/bazel/config/generate_config_header.bzl
+@@ -109,6 +109,7 @@ def generate_config_header_impl(ctx):
+         executable = ctx.executable.generator_script,
+         outputs = [ctx.outputs.output, ctx.outputs.logfile],
+         mnemonic = "ConfigHeaderGen",
++        env = {"PYTHONHASHSEED": "0"},
+         inputs = depset(transitive = [
+             cc_toolchain.all_files,
+             ctx.attr.template.files,
+diff -ruN a/bazel/config/python_genrule.bzl b/bazel/config/python_genrule.bzl
+--- a/bazel/config/python_genrule.bzl
++++ b/bazel/config/python_genrule.bzl
+@@ -9,7 +9,7 @@ def python_genrule_impl(ctx):
+ 
+     # Add runfiles package dir to PYTHONPATH so scripts can import python_libs (e.g. gen_helper).
+     runfiles_package_dir = ctx.executable.python_binary.path + ".runfiles/" + ctx.workspace_name + "/" + ctx.label.package
+-    env = {"PYTHONPATH": runfiles_package_dir}
++    env = {"PYTHONHASHSEED": "0", "PYTHONPATH": runfiles_package_dir}
+ 
+     ctx.actions.run(
+         executable = ctx.executable.python_binary,
+diff -ruN a/bazel/config/render_template.bzl b/bazel/config/render_template.bzl
+--- a/bazel/config/render_template.bzl
++++ b/bazel/config/render_template.bzl
+@@ -9,7 +9,7 @@ def render_template_impl(ctx):
+ 
+     # Add runfiles package dir to PYTHONPATH so scripts can import python_libs (e.g. gen_helper).
+     runfiles_package_dir = ctx.executable.python_binary.path + ".runfiles/" + ctx.workspace_name + "/" + ctx.label.package
+-    env = {"PYTHONPATH": runfiles_package_dir}
++    env = {"PYTHONHASHSEED": "0", "PYTHONPATH": runfiles_package_dir}
+ 
+     ctx.actions.run(
+         executable = ctx.executable.python_binary,
+@@ -71,7 +71,7 @@ def render_templates_impl(ctx):
+ 
+     # Add runfiles package dir to PYTHONPATH so scripts can import python_libs (e.g. gen_helper).
+     runfiles_package_dir = ctx.executable.python_binary.path + ".runfiles/" + ctx.workspace_name + "/" + ctx.label.package
+-    env = {"PYTHONPATH": runfiles_package_dir}
++    env = {"PYTHONHASHSEED": "0", "PYTHONPATH": runfiles_package_dir}
+ 
+     ctx.actions.run(
+         executable = ctx.executable.python_binary,
+diff -ruN a/bazel/mongo_src_rules.bzl b/bazel/mongo_src_rules.bzl
+--- a/bazel/mongo_src_rules.bzl
++++ b/bazel/mongo_src_rules.bzl
+@@ -1042,7 +1042,10 @@ def idl_generator_impl(ctx):
+             ctx.attr.src.files.to_list()[0].path,
+         ] + include_directives,
+         mnemonic = "IdlcGenerator",
+-        env = {"PYTHONPATH": ctx.configuration.host_path_separator.join(python_path)},
++        env = {
++            "PYTHONHASHSEED": "0",
++            "PYTHONPATH": ctx.configuration.host_path_separator.join(python_path),
++        },
+     )
+ 
+     # Depsets we’ll publish

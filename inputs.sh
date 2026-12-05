@@ -25,7 +25,7 @@ done < "$out/build-packages.txt"
 tar -C "$cache" --sort=name --owner=0 --group=0 --numeric-owner -cf - bazel-repo | zstd -q -19 -T0 -o "$out/bazel-repo.tar.zst"
 
 # The source tarball and Bazel binary, checked against the recipe's hashes.
-recipe="${RECIPE:-mongod-8.0.yaml}"
+recipe="${RECIPE:?set RECIPE to the mongod recipe, such as mongod-9.0.yaml}"
 field() { sed -n "s/^  $1: //p" "$recipe" | head -1 | tr -d '"'; }
 case "$arch" in x86_64) barch=x86_64 ;; aarch64) barch=arm64 ;; *) echo "bad arch: $arch" >&2; exit 2 ;; esac
 bver="$(field bazel-version)"
@@ -62,15 +62,19 @@ python3 - "$src" "$arch" "$out/wheels" <<'PY'
 import hashlib, json, os, re, sys, tarfile, tomllib, urllib.request
 src, arch, out = sys.argv[1:]
 os.makedirs(out)
-names, lock = set(), None
+names, lock, minor = set(), None, None
 with tarfile.open(src) as t:
     for m in t:
         p = m.name.split("/", 1)[-1]
         if p == "poetry.lock":
             lock = tomllib.load(t.extractfile(m))
+        elif p == "bazel/toolchains/python/python_toolchain.bzl":
+            # The CPython MongoDB's Bazel setup downloads, 3.11 for 8.0 and 3.13 for 9.0.
+            minor = int(re.search(r"cpython-3\.(\d+)\.", t.extractfile(m).read().decode()).group(1))
         elif m.isfile() and (p.startswith("bazel/") or p == "buildscripts/BUILD.bazel"
                              or (p.startswith("src/mongo/") and p.endswith("BUILD.bazel"))):
             names |= {n.lower() for n in re.findall(r'dependency\(\s*"([^"]+)"', t.extractfile(m).read().decode())}
+assert lock and minor, "no poetry.lock or Python toolchain in the source"
 pk = {p["name"].lower(): p for p in lock["package"]}
 need, todo = set(), list(names)
 while todo:
@@ -79,13 +83,13 @@ while todo:
         need.add(n)
         todo += [k.lower() for k in pk[n].get("dependencies", {})]
 
-def fits(fn):  # a wheel pip would take for CPython 3.11 on this arch
+def fits(fn):  # a wheel pip would take for that CPython on this arch
     if not fn.endswith(".whl"):
         return False
     py, abi, plat = fn[:-4].split("-")[-3:]
     pys = py.split(".")
-    return (any(p in ("py3", "cp311") for p in pys)
-            or (abi == "abi3" and any(p.startswith("cp3") and int(p[3:]) <= 11 for p in pys))) and \
+    return (any(p in ("py3", f"cp3{minor}") for p in pys)
+            or (abi == "abi3" and any(p.startswith("cp3") and int(p[3:]) <= minor for p in pys))) and \
         (plat == "any" or any(("manylinux" in p or p.startswith("linux_")) and p.endswith(arch) for p in plat.split(".")))
 
 def get(u, sha):
