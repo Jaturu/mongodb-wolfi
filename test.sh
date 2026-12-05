@@ -228,7 +228,11 @@ PY
         SUITE="$suite" python - <<'PY'
 import glob, os, yaml
 suite = os.environ["SUITE"]
-cfg = yaml.safe_load(open(f"buildscripts/resmokeconfig/suites/{suite}.yml"))
+# 9.0 moved some suites to generated matrix suites.
+path = next(p for p in (f"buildscripts/resmokeconfig/suites/{suite}.yml",
+                        f"buildscripts/resmokeconfig/matrix_suites/generated_suites/{suite}.yml")
+            if os.path.exists(p))
+cfg = yaml.safe_load(open(path))
 known = yaml.safe_load(open("/known-exceptions.yml"))["resmoke"]
 skip = [e["test"] for e in (known.get(suite) or [])]
 selector = cfg.setdefault("selector", {}) or {}
