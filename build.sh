@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds an apk with melange, exactly as CI does, and records its hashes.
-# Usage: ./build.sh [--clean] [--verify SHA256SUMS] [--package mongod-8.0|mongosh|mongod-entrypoint] [x86_64|aarch64]
+# Usage: ./build.sh [--clean] [--verify SHA256SUMS] [--package mongod-<version>|mongosh|mongod-entrypoint] [x86_64|aarch64]
 #        ./build.sh --inputs DIR --at COMMIT [--verify SHA256SUMS] [x86_64|aarch64]
 # --inputs builds mongod offline from a pulled inputs archive, with the recipe as of COMMIT.
 # Bazel caches persist in .cache/melange so a rerun resumes. --clean builds without them.
@@ -33,7 +33,7 @@ case "${arch:-$(uname -m)}" in
 esac
 # The file whose hash is recorded next to the data hash.
 case "$pkg" in
-    mongod-8.0|mongod-9.0) main=usr/bin/mongod ;;
+    mongod-[0-9]*) main=usr/bin/mongod ;;
     mongosh) main=usr/lib/mongosh/bin/mongosh.js ;;
     mongod-entrypoint) main=usr/bin/mongod-entrypoint ;;
     *) echo "unknown package: $pkg" >&2; exit 2 ;;
@@ -62,7 +62,7 @@ if [ -z "$inputs" ]; then
         --arch "$arch" --signing-key melange.rsa "${srcdir[@]}" --out-dir packages \
         --env-file .build.env --cache-dir "/work/$cache" --runner bubblewrap
 else
-    [ "$pkg" = mongod-8.0 ] && [ -n "$at" ] || { echo "--inputs needs --at COMMIT and builds mongod-8.0" >&2; exit 2; }
+    [[ "$pkg" == mongod-[0-9]* ]] && [ -n "$at" ] || { echo "--inputs needs --at COMMIT and builds a mongod package" >&2; exit 2; }
     command -v zstd >/dev/null || { echo "--inputs needs zstd" >&2; exit 1; }
     (cd "$inputs" && sha256sum -c --quiet SHA256SUMS)
     # The recipe as of COMMIT, with the archive as its only package repository and cache.
