@@ -5,12 +5,20 @@ name: inputs
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: mongod package the run built
+        type: choice
+        options: [mongod-8.0, mongod-9.0]
+        default: mongod-8.0
       build_run_id:
         description: The run that built the released packages
         type: string
         required: true
   workflow_call:
     inputs:
+      package:
+        type: string
+        required: true
       build_run_id:
         type: string
         required: true
@@ -57,9 +65,9 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
-          key: bazel-${{ matrix.arch }}-${{ hashFiles('mongod-8.0.yaml', 'mongod-8.0/**') }}-${{ inputs.build_run_id }}-
+          key: bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('{0}.yaml', inputs.package), format('{0}/**', inputs.package)) }}-${{ inputs.build_run_id }}-
           restore-keys: |
-            bazel-${{ matrix.arch }}-${{ hashFiles('mongod-8.0.yaml', 'mongod-8.0/**') }}-${{ inputs.build_run_id }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('{0}.yaml', inputs.package), format('{0}/**', inputs.package)) }}-${{ inputs.build_run_id }}-
           fail-on-cache-miss: true
 
       # The current inputs.sh, whatever commit the build ran at.
@@ -67,6 +75,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           GH_TOKEN: ${{ github.token }}
+          RECIPE: ${{ inputs.package }}.yaml
         run: |
           gh api -H "Accept: application/vnd.github.raw" \
             "repos/$GITHUB_REPOSITORY/contents/inputs.sh?ref=$GITHUB_SHA" > "$RUNNER_TEMP/inputs.sh"
@@ -80,8 +89,9 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           GH_TOKEN: ${{ github.token }}
+          RECIPE: ${{ inputs.package }}.yaml
         run: |
-          ver="$(sed -n 's/^  version: "\(.*\)"/\1/p' mongod-8.0.yaml)-r$(sed -n 's/^  epoch: //p' mongod-8.0.yaml | head -1)"
+          ver="$(sed -n 's/^  version: "\(.*\)"/\1/p' "$RECIPE")-r$(sed -n 's/^  epoch: //p' "$RECIPE" | head -1)"
           ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mongodb-wolfi-inputs:$ver-$ARCH"
           echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           echo "$GH_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin

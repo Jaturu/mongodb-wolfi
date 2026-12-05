@@ -1,0 +1,19 @@
+# Upstream tests that are expected to fail for this build, and why. test.sh removes these
+# from the named resmoke suites and unit test runs. Every entry needs a reason, and an entry
+# should be removed once the reason no longer holds.
+# Unit test case names, as - test: <name>, with a reason.
+unit: []
+resmoke:
+  ssl:
+    - test: jstests/ssl/ssl_ECDHE_suites.js
+      reason: >-
+        Asserts that mongod offers DHE cipher suites. Wolfi's system OpenSSL configuration
+        (/etc/ssl/openssl.cnf) disables DHE with !DHE and SECLEVEL=2, so mongod correctly
+        offers none. ECDHE suites are offered.
+  ocsp:
+    - test: jstests/ocsp/ocsp_malformed_staple_response.js
+      reason: >-
+        mongod rejects the malformed OCSP staple and stays up, but the test also expects
+        log id 12836200 from mongod's OCSP callback. OpenSSL 4.0 rejects the malformed
+        staple itself during the handshake ("bad certificate status response"), before
+        that callback runs, so the log line never appears.

@@ -1,16 +1,21 @@
 name: test
 
-# Runs one tier from test-tiers.yml against the packages of a build run. The release
+# Runs one tier from tests/<package>/tiers.yml against the packages of a build run. The release
 # workflow calls it for each tier. Run it by hand to retest a build without rebuilding.
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: mongod package the build run built
+        type: choice
+        options: [mongod-8.0, mongod-9.0]
+        default: mongod-8.0
       build_run_id:
         description: ID of the workflow run that built the packages
         required: true
         type: string
       tier:
-        description: Tier from test-tiers.yml, or repeat for one unit test many times
+        description: Tier from tests/<package>/tiers.yml, or repeat for one unit test many times
         type: choice
         options: [smoke, release, extended, repeat]
         default: smoke
@@ -20,6 +25,9 @@ on:
         default: //src/mongo/db/s:db_s_shard_server_test ShardingDDLCoordinatorServiceTest StepdownWhileRunningCoordinator 30
   workflow_call:
     inputs:
+      package:
+        type: string
+        required: true
       build_run_id:
         description: Run that built the packages, the calling run when empty
         type: string
@@ -67,11 +75,12 @@ jobs:
       - id: tier
         env:
           TIER: ${{ inputs.tier }}
+          TIERS: tests/${{ inputs.package }}/tiers.yml
         run: |
           for key in unit melange_test scan; do
-            echo "$key=$(yq ".$TIER.$key // false" test-tiers.yml)" >> "$GITHUB_OUTPUT"
+            echo "$key=$(yq ".$TIER.$key // false" "$TIERS")" >> "$GITHUB_OUTPUT"
           done
-          resmoke="$(yq -o=json -I=0 ".$TIER.resmoke // []" test-tiers.yml | jq -c '[.[] as $s
+          resmoke="$(yq -o=json -I=0 ".$TIER.resmoke // []" "$TIERS" | jq -c '[.[] as $s
             | ({arch: "x86_64", runner: "ubuntu-24.04"}, {arch: "aarch64", runner: "ubuntu-24.04-arm"})
             | . + {suites: $s}]')"
           echo "resmoke=$resmoke" >> "$GITHUB_OUTPUT"
@@ -108,10 +117,11 @@ jobs:
         id: test
         env:
           ARCH: ${{ matrix.arch }}
+          PACKAGE: ${{ inputs.package }}
         run: |
           docker run --rm --privileged -v "$PWD":/work -w /work \
             cgr.dev/chainguard/melange@sha256:5bfe28fbe3770bdf4c9a953f670f6afa08fbb07f1597a70c255b765e97a60299 \
-            test mongod-8.0.yaml mongod-8.0 --arch "$ARCH" --repository-append /work/packages \
+            test "$PACKAGE.yaml" "$PACKAGE" --arch "$ARCH" --repository-append /work/packages \
             --ignore-signatures --runner bubblewrap
 
       - name: Summary
@@ -171,18 +181,19 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
-          key: bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+          key: bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('build-src/{0}.yaml', inputs.package), format('build-src/{0}/**', inputs.package)) }}-
           restore-keys: |
-            bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
-            bazel-${{ matrix.arch }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('build-src/{0}.yaml', inputs.package), format('build-src/{0}/**', inputs.package)) }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-
 
       - name: Unit tests
         env:
           ARCH: ${{ matrix.arch }}
           GROUPS_FILTER: ${{ matrix.groups }}
+          PACKAGE: ${{ inputs.package }}
           RECIPE_DIR: build-src
           MONGO_JOBS: "3"
-        run: ./test.sh unit "$GROUPS_FILTER" "$ARCH"
+        run: ./test.sh "$PACKAGE" unit "$GROUPS_FILTER" "$ARCH"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ failure() }}
@@ -237,18 +248,19 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
-          key: bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+          key: bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('build-src/{0}.yaml', inputs.package), format('build-src/{0}/**', inputs.package)) }}-
           restore-keys: |
-            bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
-            bazel-${{ matrix.arch }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('build-src/{0}.yaml', inputs.package), format('build-src/{0}/**', inputs.package)) }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-
 
       - name: resmoke
         env:
           ARCH: ${{ matrix.arch }}
           SUITES: ${{ matrix.suites }}
+          PACKAGE: ${{ inputs.package }}
           RECIPE_DIR: build-src
           MONGO_JOBS: "3"
-        run: ./test.sh resmoke "$SUITES" "$ARCH"
+        run: ./test.sh "$PACKAGE" resmoke "$SUITES" "$ARCH"
 
       - name: Memory at failure
         if: ${{ failure() }}
@@ -304,9 +316,11 @@ jobs:
       # vex/ lists NVD matches that do not apply to mongod, each with its reason.
       - name: Grype and Trivy on the package SBOM
         id: scan
+        env:
+          PACKAGE: ${{ inputs.package }}
         run: |
           mkdir -p sbom test-results
-          tar -xzf packages/mongod-8.0-*.apk -C sbom --wildcards 'var/lib/db/sbom/*.spdx.json' 2>/dev/null
+          tar -xzf packages/"$PACKAGE"-*.apk -C sbom --wildcards 'var/lib/db/sbom/*.spdx.json' 2>/dev/null
           f="$(basename "$(ls sbom/var/lib/db/sbom/*.spdx.json)")"
           docker run --rm -v "$PWD/sbom":/sbom -v "$PWD/vex":/vex --entrypoint sh \
             ghcr.io/jaturu/scanners@sha256:e05448744b8343e813c085ca3753e132b9a9da81d1aae0fa80debc7011d5a1ef \
@@ -363,18 +377,19 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .cache/melange
-          key: bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
+          key: bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('build-src/{0}.yaml', inputs.package), format('build-src/{0}/**', inputs.package)) }}-
           restore-keys: |
-            bazel-${{ matrix.arch }}-${{ hashFiles('build-src/mongod-8.0.yaml', 'build-src/mongod-8.0/**') }}-
-            bazel-${{ matrix.arch }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-${{ hashFiles(format('build-src/{0}.yaml', inputs.package), format('build-src/{0}/**', inputs.package)) }}-
+            bazel-${{ inputs.package }}-${{ matrix.arch }}-
 
       - name: Repeat one unit test
         env:
           ARCH: ${{ matrix.arch }}
           REPEAT: ${{ inputs.repeat_test }}
+          PACKAGE: ${{ inputs.package }}
           RECIPE_DIR: build-src
           MONGO_JOBS: "3"
-        run: ./test.sh repeat "$REPEAT" "$ARCH"
+        run: ./test.sh "$PACKAGE" repeat "$REPEAT" "$ARCH"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ always() }}

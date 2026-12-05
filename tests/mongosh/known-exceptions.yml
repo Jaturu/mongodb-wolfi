@@ -1,0 +1,9 @@
+# mongosh smoke tests that are expected to fail for this build, and why. test-mongosh.sh
+# skips these. Every entry needs a reason.
+# mongosh's built-in smoke tests (mongosh --smokeTests), by name.
+mongosh_smoke:
+  - test: crypto_fips_md5
+    reason: >-
+      Expects --tlsFIPSMode to either enable OpenSSL's FIPS mode or fail. Wolfi's Node.js
+      starts without either, so MD5 still works. FIPS mode needs a FIPS validated OpenSSL
+      provider, which Wolfi's free packages do not include.

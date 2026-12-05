@@ -25,7 +25,7 @@ done < "$out/build-packages.txt"
 tar -C "$cache" --sort=name --owner=0 --group=0 --numeric-owner -cf - bazel-repo | zstd -q -19 -T0 -o "$out/bazel-repo.tar.zst"
 
 # The source tarball and Bazel binary, checked against the recipe's hashes.
-recipe="${RECIPE:-mongod-8.0.yaml}"
+recipe="${RECIPE:?set RECIPE to the mongod recipe, such as mongod-9.0.yaml}"
 field() { sed -n "s/^  $1: //p" "$recipe" | head -1 | tr -d '"'; }
 case "$arch" in x86_64) barch=x86_64 ;; aarch64) barch=arm64 ;; *) echo "bad arch: $arch" >&2; exit 2 ;; esac
 bver="$(field bazel-version)"

@@ -7,14 +7,14 @@
   "statements": [
     {
       "vulnerability": {"name": "CVE-2017-2665"},
-      "products": [{"@id": "pkg:apk/unknown/mongod-8.0"}],
+      "products": [{"@id": "pkg:apk/unknown/mongod-8.0"}, {"@id": "pkg:apk/unknown/mongod-9.0"}],
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "The flaw is in Red Hat Storage Console's skyring-setup, which writes a database password to a world readable file. mongod contains no such code. NVD lists every MongoDB version because skyring uses MongoDB."
     },
     {
       "vulnerability": {"name": "CVE-2014-8180"},
-      "products": [{"@id": "pkg:apk/unknown/mongod-8.0"}],
+      "products": [{"@id": "pkg:apk/unknown/mongod-8.0"}, {"@id": "pkg:apk/unknown/mongod-9.0"}],
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "The flaw is Red Hat Satellite 6 deploying MongoDB without authentication. It is a Satellite configuration, not code in mongod."

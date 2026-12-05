@@ -1,6 +1,6 @@
 name: watch
 
-# Daily: one pull request each for a new MongoDB 8.0 tag, a new mongosh tag and newer
+# Daily: one pull request each for a new tag of each MongoDB line, a new mongosh tag and newer
 # pinned Wolfi build packages. An open one is updated in place, never duplicated.
 on:
   schedule:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [mongod, mongosh, packages]
+        what: [mongod-8.0, mongod-9.0, mongosh, packages]
     name: watch ${{ matrix.what }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

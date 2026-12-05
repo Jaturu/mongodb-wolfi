@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 # Runs MongoDB's own tests against a build, in a Wolfi container set up like the recipe.
-# Usage: ./test.sh unit "<bazel test tags>" <arch>
-#        ./test.sh resmoke <suite[,suite...]> <arch>   (needs packages/<arch>/mongod-8.0-*.apk)
-#        ./test.sh repeat "<target> <suite> <test> <runs>" <arch>   (one unit test, many runs)
-# RECIPE_DIR (default .) holds the recipe and patches of the build under test.
+# Usage: ./test.sh <package> unit "<bazel test tags>" <arch>
+#        ./test.sh <package> resmoke <suite[,suite...]> <arch>   (needs packages/<arch>/<package>-*.apk)
+#        ./test.sh <package> repeat "<target> <suite> <test> <runs>" <arch>   (one unit test, many runs)
+# <package> is a mongod package such as mongod-9.0. RECIPE_DIR (default .) holds the recipe and
+# patches of the build under test. tests/<package>/ holds known exceptions and test patches.
 set -euo pipefail
 
 WOLFI=cgr.dev/chainguard/wolfi-base@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7
 
-[ $# -eq 3 ] || { echo "usage: $0 unit|resmoke|repeat <what> <arch>" >&2; exit 2; }
-kind="$1" what="$2" arch="$3"
+[ $# -eq 4 ] || { echo "usage: $0 <package> unit|resmoke|repeat <what> <arch>" >&2; exit 2; }
+pkg="$1" kind="$2" what="$3" arch="$4"
 case "$kind" in unit|resmoke|repeat) ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
 case "$arch" in x86_64) barch=x86_64 darch=amd64 ;; aarch64) barch=arm64 darch=arm64 ;; *) echo "bad arch: $arch" >&2; exit 2 ;; esac
 
 cd "$(dirname "$0")"
 recipe_dir="$(realpath "${RECIPE_DIR:-.}")"
-recipe="$recipe_dir/mongod-8.0.yaml"
-mkdir -p .cache/melange test-results
+recipe="$recipe_dir/$pkg.yaml"
+tests="$PWD/tests/$pkg"
+[ -f "$recipe" ] && [ -f "$tests/known-exceptions.yml" ] || { echo "no recipe or tests/ for $pkg" >&2; exit 2; }
+mkdir -p .cache/melange test-results "$tests/patches"
 
 # Everything below is read from the recipe, so the tests use the build's exact inputs.
 field() { sed -n "s/^  $1: //p" "$recipe" | head -1 | tr -d '"'; }
@@ -32,6 +35,9 @@ epoch="$(sed -n 's/^ *SOURCE_DATE_EPOCH: "\(.*\)"/\1/p' "$recipe")"
 # The recipe's own Bazel settings, as the lines of its .bazelrc.wolfi heredoc.
 awk '/cat > .bazelrc.wolfi <<EOF/{p=1; next} p && /^ *EOF$/{exit} p {sub(/^ +/, ""); print}' "$recipe" \
     | sed "s/\${{package.version}}/$version/" > .cache/test.bazelrc
+# The recipe's step that writes the files MongoDB's Bazel wrapper would generate, if it has one.
+awk '/^  - name: Generate Bazel files$/{g=1; next} g && /^    runs: \|$/{r=1; next}
+    r && (/^      / || /^$/) {sub(/^      /, ""); print; next} r {exit}' "$recipe" > .cache/test-generate.sh
 for v in version commit bazel_version bazel_base src_sha bazel_sha packages patches epoch; do
     [ -n "${!v}" ] || { echo "could not read $v from $recipe" >&2; exit 1; }
 done
@@ -46,14 +52,15 @@ trap 'kill $! 2>/dev/null || true' EXIT
 
 # mongod's pin_code_segments test locks its code in memory.
 docker run --rm -i --ulimit memlock=-1 \
-    -v "$recipe_dir/mongod-8.0":/patches:ro \
+    -v "$recipe_dir/$pkg":/patches:ro \
     -v "$PWD/.cache/melange":/var/cache/melange \
     -v "$PWD/.cache/test.bazelrc":/tmp/wolfi.bazelrc.in:ro \
     -v "$PWD/packages":/packages:ro \
     -v "$PWD/test-results":/results \
-    -v "$PWD/known-exceptions.yml":/known-exceptions.yml:ro \
-    -v "$PWD/test-patches":/test-patches:ro \
-    -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
+    -v "$tests/known-exceptions.yml":/known-exceptions.yml:ro \
+    -v "$tests/patches":/test-patches:ro \
+    -v "$PWD/.cache/test-generate.sh":/tmp/generate.sh:ro \
+    -e PKG="$pkg" -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
     -e SOURCE_DATE_EPOCH="$epoch" -e JOBS="${MONGO_JOBS:-12}" \
@@ -87,7 +94,7 @@ $(cat /tmp/wolfi.bazelrc.in)
 EOF" > .bazelrc.wolfi
 if [ "$KIND" = resmoke ]; then
     step "installing the packaged mongod"
-    apk add -q --no-cache --allow-untrusted /packages/"$ARCH"/mongod-8.0-*.apk
+    apk add -q --no-cache --allow-untrusted /packages/"$ARCH"/"$PKG"-*.apk
 fi
 # Some unit tests and resmoke's fixtures put their data under /data, as on MongoDB's CI hosts.
 mkdir -p /data/db
@@ -99,6 +106,10 @@ set -euo pipefail
 step() { echo "== test.sh: $*"; }
 cd "$HOME"
 bazel() { "$HOME/.wolfi/bazel" --output_user_root="$HOME/bazel-root" --bazelrc=.bazelrc.wolfi "$@"; }
+if [ -s /tmp/generate.sh ]; then
+    step "generating Bazel files as the recipe does"
+    bash -euo pipefail /tmp/generate.sh
+fi
 build_flags=(--jobs="$JOBS" --local_resources=cpu="$JOBS")
 case "$KIND" in
 unit)
@@ -188,9 +199,9 @@ resmoke)
 import tomllib
 from pip._vendor.packaging.version import Version
 best = {}
+# The newest version of each package from PyPI. Entries from a URL are other platforms' builds.
 for p in tomllib.load(open("poetry.lock", "rb"))["package"]:
-    # These two have one version per platform. The x86_64 and arm64 pair is pinned below.
-    if p.get("source", {}).get("type") == "url" or p["name"] in ("cryptography", "pyopenssl"):
+    if p.get("source", {}).get("type") == "url":
         continue
     v = Version(p["version"])
     if p["name"] not in best or v > best[p["name"]]:
@@ -204,7 +215,7 @@ PY
         opentelemetry-sdk opentelemetry-exporter-otlp-proto-common evergreen-py shrub-py curatorbin \
         GitPython structlog pydantic click inject proxy-protocol PyGithub docker mongomock pkce \
         oauthlib requests-oauthlib protobuf googleapis-common-protos pyjwt \
-        cryptography==36.0.2 pyOpenSSL==22.0.0
+        cryptography pyOpenSSL
     # resmoke normally writes this from git, which a source tarball does not have.
     mongod --version | sed -n 's/^db version v/mongo_version: /p' > .resmoke_mongo_version.yml
     rc=0

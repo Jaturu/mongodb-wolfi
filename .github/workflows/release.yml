@@ -6,6 +6,11 @@ name: release
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: mongod package to release
+        type: choice
+        options: [mongod-8.0, mongod-9.0]
+        default: mongod-8.0
       build_run_id:
         description: Reuse the packages of this earlier run instead of building (optional)
         type: string
@@ -27,12 +32,15 @@ jobs:
   build:
     if: ${{ inputs.build_run_id == '' }}
     uses: ./.github/workflows/build.yml
+    with:
+      package: ${{ inputs.package }}
 
   smoke:
     needs: build
     if: ${{ !cancelled() && inputs.tests_run_id == '' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     uses: ./.github/workflows/test.yml
     with:
+      package: ${{ inputs.package }}
       build_run_id: ${{ inputs.build_run_id }}
       tier: smoke
 
@@ -41,6 +49,7 @@ jobs:
     if: ${{ !cancelled() && needs.smoke.result == 'success' }}
     uses: ./.github/workflows/test.yml
     with:
+      package: ${{ inputs.package }}
       build_run_id: ${{ inputs.build_run_id }}
       tier: release
 
@@ -109,6 +118,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_KEY_B64: ${{ secrets.MELANGE_SIGNING_KEY_B64 }}
+          PACKAGE: ${{ inputs.package }}
         run: |
           mkdir -p packages
           for arch in x86_64 aarch64; do mv "build-out/mongod-$arch-build" "packages/$arch"; done
@@ -124,9 +134,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.sign.outputs.version }}
           SHA: ${{ steps.run.outputs.sha }}
+          PACKAGE: ${{ inputs.package }}
         run: |
           {
-            echo "mongod-8.0 $VERSION for Wolfi, x86_64 and aarch64, built from MongoDB's r${VERSION%-r*} source."
+            echo "$PACKAGE $VERSION for Wolfi, x86_64 and aarch64, built from MongoDB's r${VERSION%-r*} source."
             echo
             echo "Install from the apk repository at https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/ as the README describes."
             echo "Check a package's provenance with \`gh attestation verify <apk> --repo $GITHUB_REPOSITORY\`."
@@ -145,13 +156,16 @@ jobs:
             echo "v$VERSION is already released with these packages"
             exit 0
           fi
+          # GitHub's latest release is the newest release of the newest mongod package.
+          latest=false
+          [ "$PACKAGE" = "$(printf '%s\n' mongod-[0-9]*.yaml | sort -V | tail -n 1 | sed 's/\.yaml$//')" ] && latest=true
           # A draft first, then the assets, then publish, so a failure never leaves a half release.
           # Errors print GitHub's own message.
           id="$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$VERSION" \
-            -f target_commitish="$GITHUB_SHA" -f name="mongod-8.0 $VERSION" -F body=@notes.md \
+            -f target_commitish="$GITHUB_SHA" -f name="$PACKAGE $VERSION" -F body=@notes.md \
             -F draft=true --jq .id)"
           gh release upload "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY"
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false --jq .html_url
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest="$latest" --jq .html_url
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
@@ -182,6 +196,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/inputs.yml
     with:
+      package: ${{ inputs.package }}
       build_run_id: ${{ inputs.build_run_id || github.run_id }}
 
   extended:
@@ -189,6 +204,7 @@ jobs:
     if: ${{ !cancelled() && needs.pages.result == 'success' }}
     uses: ./.github/workflows/test.yml
     with:
+      package: ${{ inputs.package }}
       build_run_id: ${{ inputs.build_run_id }}
       tier: extended
 
@@ -210,9 +226,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.publish.outputs.version }}
           OUTCOME: ${{ needs.extended.result }}
+          PACKAGE: ${{ inputs.package }}
         run: |
           {
-            echo "## Extended tier for mongod-8.0 $VERSION: $OUTCOME"
+            echo "## Extended tier for $PACKAGE $VERSION: $OUTCOME"
             echo
             echo "| Test | Suites | Architecture | Result |"
             echo "| --- | --- | --- | --- |"
@@ -221,6 +238,6 @@ jobs:
           } > EXTENDED-RESULTS.md
           gh release upload "v$VERSION" EXTENDED-RESULTS.md --clobber --repo "$GITHUB_REPOSITORY"
           if [ "$OUTCOME" != success ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "Extended tests failed for mongod-8.0 $VERSION" \
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Extended tests failed for $PACKAGE $VERSION" \
               --body-file EXTENDED-RESULTS.md
           fi

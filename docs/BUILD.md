@@ -5,6 +5,8 @@ build works, what the reference build by Chainguard does, the decisions taken an
 and flag, and the problems hit along the way. The goal is that a reader can rebuild the package from
 this document alone and check that the result matches the published one.
 
+`docs/BUILD-9.0.md` lists what differs for the 9.0 line.
+
 Where something has not been done yet, it is marked **Not yet done**.
 
 ## 1. Scope
@@ -168,7 +170,7 @@ backend. The 4 is not the OpenSSL version.
 | Strip | melange `strip` pipeline (`strip -g`) | Wolfi convention. Keeps the symbol table so crash stack traces stay readable. Matches Chainguard |
 | Reproducibility | two independent builds must produce identical `mongod` and apk data hashes | Shown once on separate hosted runners for both architectures (section 8). Anyone can repeat it with `build.sh --verify` |
 | Upstream tests | three tiers on every release (section 10) | They are the only check on the toolchain change and on the TLS patch. A release needs the first two to pass |
-| Test fixes | test-only patches in `test-patches/`, applied by `test.sh` | Fixes a flawed upstream test without touching the recipe or `mongod` |
+| Test fixes | test-only patches in `tests/mongod-8.0/patches/`, applied by `test.sh` | Fixes a flawed upstream test without touching the recipe or `mongod` |
 | Package name | `mongod-8.0` | Matches Chainguard's naming |
 | Repository layout | packages here, images and chart in mongodb-wolfi-docker | Different release cadences. Image rebuilds take minutes, package rebuilds take hours |
 | Package hosting | signed apk repository on GitHub Pages, plus release assets | Usable directly as an apko or `apk add` repository. Pages keeps the newest 5 releases, the releases page keeps all |
@@ -471,7 +473,7 @@ its `.comment` section.
 
 ## 10. Tests
 
-MongoDB's own tests run on every release, in three tiers listed in `test-tiers.yml`. Every tier
+MongoDB's own tests run on every release, in three tiers listed in `tests/mongod-8.0/tiers.yml`. Every tier
 runs on x86_64 and aarch64.
 
 | Tier | Gates | What runs |
@@ -510,7 +512,7 @@ compiles. resmoke tests run against the packaged `mongod`, not a fresh build of 
 
 ### 10.2 Known exceptions and test fixes
 
-`known-exceptions.yml` lists tests that are expected to fail for this build, each with its reason.
+`tests/mongod-8.0/known-exceptions.yml` lists tests that are expected to fail for this build, each with its reason.
 `test.sh` leaves them out.
 
 | Test | Reason |
@@ -519,7 +521,7 @@ compiles. resmoke tests run against the packaged `mongod`, not a fresh build of 
 | `jstests/ssl/ssl_ECDHE_suites.js` | expects DHE cipher suites, which Wolfi's OpenSSL configuration disables |
 | `jstests/ocsp/ocsp_malformed_staple_response.js` | OpenSSL 4.0 rejects the malformed staple during the handshake, before mongod's callback writes the log line the test waits for |
 
-`test-patches/` holds fixes to upstream tests. They change test code only and are applied by
+`tests/mongod-8.0/patches/` holds fixes to upstream tests. They change test code only and are applied by
 `test.sh`, never by the recipe. `0001` fixes `StepdownWhileRunningCoordinator`, which never saved
 its coordinator's state, so a stepdown could discard it and the test then failed depending on
 thread timing (15 of 30 runs on x86_64). With the fix it passed 120 of 120 runs.
