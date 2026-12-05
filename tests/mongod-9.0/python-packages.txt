@@ -42,3 +42,5 @@ cryptography
 pyOpenSSL
 boto3
 opentelemetry-exporter-otlp-proto-grpc
+Faker
+numpy
