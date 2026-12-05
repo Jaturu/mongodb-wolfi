@@ -186,8 +186,9 @@ resmoke)
     case " $suites " in *" integration_tests_"*)
         # Found the way MongoDB's Bazel wrapper finds them, keeping those this build supports.
         step "building the C++ integration tests"
-        bazel cquery "kind(extract_debuginfo_test, attr(tags, '\\bmongo_integration_test\\b', //src/...))" \
-            --output=starlark --starlark:file=bazel/wrapper_hook/target_compatable.cquery \
+        # Some 9.0 targets reference enterprise packages, so the query goes on past them.
+        { bazel cquery "kind(extract_debuginfo_test, attr(tags, '\\bmongo_integration_test\\b', //src/...))" \
+            --output=starlark --starlark:file=bazel/wrapper_hook/target_compatable.cquery --keep_going || true; } \
             | awk '$2 == "True" {sub(/^@+/, "", $1); print $1}' > /tmp/integration_labels.txt
         mapfile -t labels < /tmp/integration_labels.txt
         [ "${#labels[@]}" -gt 0 ] || { echo "no integration tests found" >&2; exit 1; }
