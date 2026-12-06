@@ -17,7 +17,7 @@ Where something has not been done yet, it is marked **Not yet done**.
   `11d6674e73e4b36060314e68d7a12656d6a12aab`). The package tracks 8.0.x patch releases.
 - Architectures: x86_64 and aarch64, each built natively on its own architecture.
 - Container images and a Helm chart that install this package live in
-  [mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
+  [wolfi-images](https://github.com/Jaturu/wolfi-images).
 
 MongoDB 8.0 was chosen over the newer 8.1 to 8.3 minor releases because it is MongoDB's
 long-support major release, which many applications and drivers still target.
@@ -172,7 +172,7 @@ backend. The 4 is not the OpenSSL version.
 | Upstream tests | three tiers on every release (section 10) | They are the only check on the toolchain change and on the TLS patch. A release needs the first two to pass |
 | Test fixes | test-only patches in `tests/mongod-8.0/patches/`, applied by `test.sh` | Fixes a flawed upstream test without touching the recipe or `mongod` |
 | Package name | `mongod-8.0` | Matches Chainguard's naming |
-| Repository layout | packages here, images and chart in mongodb-wolfi-docker | Different release cadences. Image rebuilds take minutes, package rebuilds take hours |
+| Repository layout | packages here, images and chart in wolfi-images | Different release cadences. Image rebuilds take minutes, package rebuilds take hours |
 | Package hosting | signed apk repository on GitHub Pages, plus release assets | Usable directly as an apko or `apk add` repository. Pages keeps the newest 5 releases, the releases page keeps all |
 | Package signing | one long-lived melange RSA key, applied only after the tests pass | Users pin the public key, so it must stay stable. Untested builds carry a throwaway key |
 | Build inputs archive | the exact build apks (still signed by Wolfi) and the Bazel repository cache, on GHCR by digest | Each part checks itself without trusting this project. Upstream copies can disappear |

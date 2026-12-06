@@ -179,7 +179,7 @@ jobs:
             -f target_commitish="$GITHUB_SHA" -f name="$PACKAGE $VERSION" -F body=@notes.md \
             -F draft=true -f make_latest=false --jq .id)"
           gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY"
-          # Never "Latest": mongodb-wolfi-docker reads the latest release as the newest mongod.
+          # Never "Latest": wolfi-images reads the latest release as the newest mongod.
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=false --jq .html_url
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0

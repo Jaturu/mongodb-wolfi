@@ -2,7 +2,7 @@ name: release
 
 # Build, smoke tier, release tier, then sign and publish. The extended tier runs after
 # publishing and opens an issue if it fails, without holding the release back.
-# Images are built in mongodb-wolfi-docker from the published apk repository.
+# Images are built in wolfi-images from the published apk repository.
 on:
   workflow_dispatch:
     inputs:

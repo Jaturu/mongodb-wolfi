@@ -4,7 +4,7 @@ MongoDB 8.0 and 9.0 (`mongod`) and the MongoDB Shell (`mongosh`) built from sour
 [Wolfi](https://wolfi.dev) apks with [melange](https://github.com/chainguard-dev/melange), tested
 with MongoDB's own tests on every release, and published as a signed apk repository. Container
 images and a Helm chart that use these packages live in
-[mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker).
+[wolfi-images](https://github.com/Jaturu/wolfi-images).
 
 MongoDB publishes no Wolfi build, and the official `mongo` image carries the shell, the database
 tools and an Ubuntu base. These packages carry `mongod` alone, built with Wolfi's GCC (`gcc-11`
@@ -38,7 +38,7 @@ provenance with `gh attestation verify <apk> --repo Jaturu/mongodb-wolfi`.
 
 ## Container images
 
-[mongodb-wolfi-docker](https://github.com/Jaturu/mongodb-wolfi-docker) builds images from these
+[wolfi-images](https://github.com/Jaturu/wolfi-images) builds images from these
 packages with apko, for x86_64 and aarch64:
 
 | Image | Example tags | Contents |

@@ -10,7 +10,7 @@ The choices behind this project, each with its reason. `docs/BUILD.md` has the t
 | Audience | Wolfi, Chainguard image and apko users. The apk is built against glibc, so it does not install on Alpine or other musl based apk distributions. |
 | Version lines | MongoDB 8.0 and 9.0, one package per line and one package release per upstream tag of that line. The lines share this repository, its scripts and workflows. What differs between them lives in each line's recipe, patches and `tests/<package>/` folder, so the scripts take the package name and have no version branches. |
 | mongosh | A separate `mongosh` package built from source, since Wolfi has none. Its optional client side field level encryption module is left out, because it needs a libmongocrypt package Wolfi does not have. |
-| Images | Optional extras, built in the separate `mongodb-wolfi-docker` repository from the published apk repository. |
+| Images | Optional extras, built in the separate `wolfi-images` repository from the published apk repository. |
 
 ## Build
 
@@ -60,7 +60,7 @@ The choices behind this project, each with its reason. `docs/BUILD.md` has the t
 
 ## Images
 
-Built in `mongodb-wolfi-docker`.
+Built in `wolfi-images`.
 
 | Area | Decision |
 | --- | --- |
