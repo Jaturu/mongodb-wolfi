@@ -87,11 +87,50 @@ for arch in x86_64 aarch64; do
     cp work/"$arch"/*.apk work/"$arch"/APKINDEX.tar.gz "site/$arch/"
 done
 cp mongodb-wolfi.rsa.pub site/
+listed="$(printf '%s\n' mongod-[0-9]*.yaml | sed 's/\.yaml$//' | sort -V | paste -sd, - | sed 's/,/, /g')"
 cat > site/index.html <<EOF
-<!doctype html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<title>mongodb-wolfi apk repository</title>
-<p>An apk repository for Wolfi with $(printf '%s\n' mongod-[0-9]*.yaml | sed 's/\.yaml$//' | sort -V | paste -sd, - | sed 's/,/, /g'), mongosh and mongod-entrypoint.</p>
-<p>Source, build notes and every release: <a href="https://github.com/$GITHUB_REPOSITORY">github.com/$GITHUB_REPOSITORY</a></p>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mongodb-wolfi apk repository | Jaturu</title>
+<meta name="description" content="Signed Wolfi apk repository with $listed and mongosh, built from source and tested with MongoDB's own tests.">
+<link rel="canonical" href="https://jaturu.github.io/mongodb-wolfi/">
+<meta name="color-scheme" content="dark">
+<style>
+body {
+  margin: 0; min-height: 100vh; color: #e4e5ee; background-color: #05060f;
+  background-image: radial-gradient(ellipse 70% 55% at 0% 100%, rgba(52, 44, 140, .45), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 100% 0%, rgba(92, 50, 150, .22), transparent 70%);
+  background-attachment: fixed;
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 46rem; margin: 0 auto; padding: 3.5rem 1.25rem; }
+h1 { font-size: 1.8rem; margin: 0 0 .5rem; }
+h2 { font-size: 1rem; margin: 2rem 0 .5rem; }
+p { color: #9a9db3; }
+a { color: #9aa8ff; text-decoration: none; }
+a:hover { text-decoration: underline; }
+pre {
+  background: rgba(22, 23, 42, .7); border: 1px solid rgba(140, 140, 220, .16);
+  border-radius: 8px; padding: .9rem 1rem; overflow-x: auto; font-size: .9rem;
+}
+</style>
+</head>
+<body>
+<main>
+<h1>mongodb-wolfi apk repository</h1>
+<p>A signed apk repository for Wolfi with $listed, mongosh and mongod-entrypoint. The packages are
+built from source and tested with MongoDB's own tests. Source, build notes and every release are in
+<a href="https://github.com/$GITHUB_REPOSITORY">$GITHUB_REPOSITORY</a>.</p>
+<h2>Install on a Wolfi based image</h2>
+<pre>FROM cgr.dev/chainguard/wolfi-base
+ADD https://jaturu.github.io/mongodb-wolfi/mongodb-wolfi.rsa.pub /etc/apk/keys/
+RUN echo https://jaturu.github.io/mongodb-wolfi &gt;&gt; /etc/apk/repositories &amp;&amp; apk add --no-cache mongod-8.0</pre>
+<p><a href="mongodb-wolfi.rsa.pub">Public key</a> · <a href="https://github.com/Jaturu/wolfi-images">Container images</a> · <a href="https://jaturu.github.io/">All Jaturu projects</a></p>
+</main>
+</body>
+</html>
 EOF
 echo "version=$version"
