@@ -59,13 +59,14 @@ docker run --rm -i --ulimit memlock=-1 \
     -v "$PWD/test-results":/results \
     -v "$tests/known-exceptions.yml":/known-exceptions.yml:ro \
     -v "$tests/python-packages.txt":/python-packages.txt:ro \
+    -v "$tests/resmoke-tools.txt":/resmoke-tools.txt:ro \
     -v "$tests/patches":/test-patches:ro \
     -v "$PWD/.cache/test-generate.sh":/tmp/generate.sh:ro \
     -e PKG="$pkg" -e KIND="$kind" -e WHAT="$what" -e ARCH="$arch" -e PACKAGES="$packages" -e PATCHES="$patches" \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
     -e SOURCE_DATE_EPOCH="$epoch" -e JOBS="${MONGO_JOBS:-12}" \
-    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget iproute2 && exec bash -s' <<'INNER'
+    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget iproute2 openssl && exec bash -s' <<'INNER'
 set -euo pipefail
 step() { echo "== test.sh: $*"; }
 # shellcheck disable=SC2086
@@ -154,20 +155,18 @@ repeat)
 resmoke)
     # WHAT is one suite or a comma separated list, run one after another.
     suites="${WHAT//,/ }"
-    # Tests also start mongotmock, a stand-in for the search server, mongobridge, a proxy the
-    # replication tests use to cut links between nodes, mongosentry, which holds a retired
-    # node's port, and wt, WiredTiger's own tool.
-    step "building the test shell, mongos, mongotmock, mongobridge, mongosentry and wt"
-    bazel build "${build_flags[@]}" //src/mongo/shell:mongo //src/mongo/s:mongos \
-        //src/mongo/db/query/search/mongotmock:mongotmock //src/mongo/tools/mongobridge_tool:mongobridge \
-        //src/mongo/tools/mongosentry_tool:mongosentry //src/third_party/wiredtiger:wt
+    # The programs and libraries the tests start, listed per line in resmoke-tools.txt.
+    step "building the tools the tests start"
+    grep -v '^#' /resmoke-tools.txt | awk 'NF' > /tmp/tools.txt
+    bazel build "${build_flags[@]}" $(awk '{print $1}' /tmp/tools.txt)
     mkdir -p /tmp/install/bin
     ln -s /usr/bin/mongod /tmp/install/bin/mongod
-    cp -L bazel-bin/src/mongo/shell/mongo bazel-bin/src/mongo/s/mongos \
-        bazel-bin/src/mongo/db/query/search/mongotmock/mongotmock \
-        bazel-bin/src/mongo/tools/mongobridge_tool/mongobridge \
-        bazel-bin/src/mongo/tools/mongosentry_tool/mongosentry \
-        bazel-bin/src/third_party/wiredtiger/wt /tmp/install/bin/
+    while read -r label dir; do
+        mkdir -p "/tmp/install/$dir"
+        files="$(bazel cquery --output=files "$label" 2>/dev/null)"
+        [ -n "$files" ] || { echo "no output files for $label" >&2; exit 1; }
+        echo "$files" | xargs cp -L -t "/tmp/install/$dir/"
+    done < /tmp/tools.txt
     # 9.0 generates the test certificates at build time, where 8.0 keeps them in the tree.
     if [ -f x509/BUILD.bazel ]; then
         step "generating the test certificates"
