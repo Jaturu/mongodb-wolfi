@@ -1,0 +1,11 @@
+--- a/jstests/sharding/defragment_large_collection.js
++++ b/jstests/sharding/defragment_large_collection.js
+@@ -17,6 +17,8 @@
+     shards: numShards,
+     other: {
+         enableBalancer: true,
++        // Chunks move back to a shard sooner than the default snapshot history window allows.
++        rsOptions: {setParameter: {migrationRecipientPITHistoryToPreserveInSecs: 1}},
+         configOptions: {
+             setParameter: {
+                 logComponentVerbosity: tojson({sharding: {verbosity: 3}}),
