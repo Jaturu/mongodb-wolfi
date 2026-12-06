@@ -1,0 +1,12 @@
+# Programs and libraries resmoke's tests start, built from the source tree.
+# Bazel target, then the folder under the install root that its output files go to.
+//src/mongo/shell:mongo bin
+//src/mongo/s:mongos bin
+# A stand-in for the search server.
+//src/mongo/db/query/search/mongotmock:mongotmock bin
+# A proxy the replication tests use to cut links between nodes.
+//src/mongo/tools/mongobridge_tool:mongobridge bin
+# Holds a retired node's port.
+//src/mongo/tools/mongosentry_tool:mongosentry bin
+# WiredTiger's own tool.
+//src/third_party/wiredtiger:wt bin
