@@ -1,0 +1,15 @@
+--- a/jstests/noPassthrough/oplog/check_async_oplog_sampling_truncates_new_writes.js
++++ b/jstests/noPassthrough/oplog/check_async_oplog_sampling_truncates_new_writes.js
+@@ -60,7 +60,11 @@
+ 
+ rst.startSet({
+     restart: true,
+-    setParameter: {"failpoint.hangDuringOplogSampling": tojson({mode: "alwaysOn"})},
++    setParameter: {
++        "failpoint.hangDuringOplogSampling": tojson({mode: "alwaysOn"}),
++        // The inserts can all finish before a checkpoint lets the oplog be truncated.
++        oplogTruncationCheckPeriodSeconds: 1,
++    },
+ }); // Restart replica set
+ const restartedPrimary = rst.getPrimary();
+ const restartedPrimaryOplog = restartedPrimary.getDB("local").getCollection("oplog.rs");

@@ -1,0 +1,11 @@
+--- a/jstests/sharding/shard_router_handle_staleconfig.js
++++ b/jstests/sharding/shard_router_handle_staleconfig.js
+@@ -66,6 +66,8 @@
+         // and retry the request with the correct shard. No exception should be passed to the user
+         // in this case.
+         if (withinTransaction) {
++            // The snapshot must not be older than the recreated collection.
++            session.advanceClusterTime(st.s0.getClusterTime());
+             const sessionColl = session.getDatabase(dbName).getCollection(collName);
+             assert.commandWorked(
+                 sessionColl.runCommand(Object.extend(cmd, {collectionUUID: newUuid})),
