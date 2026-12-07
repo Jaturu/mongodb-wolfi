@@ -1,5 +1,8 @@
 # mongodb-wolfi
 
+[![Rescanned](https://img.shields.io/github/last-commit/Jaturu/mongodb-wolfi/main?path=docs%2Fsecurity-status.md&label=rescanned)](docs/security-status.md)
+[![Provenance](https://img.shields.io/badge/provenance-GitHub%20attestation-blue)](#install)
+
 MongoDB 8.0 and 9.0 (`mongod`) and the MongoDB Shell (`mongosh`) built from source as
 [Wolfi](https://wolfi.dev) apks with [melange](https://github.com/chainguard-dev/melange), tested
 with MongoDB's own tests on every release, and published as a signed apk repository. Container
@@ -82,6 +85,7 @@ signature checks, the build schedule and a Helm chart.
 | `tests/<package>/patches/` | fixes to upstream tests, applied only when testing |
 | `inputs.sh` | collects a build's downloads for the inputs archive on GHCR, run by `inputs.yml` after each release |
 | `watch.py` | finds new upstream tags and newer Wolfi build packages, run daily by `watch.yml` to open pull requests |
+| `rescan.py` | scans the released packages and updates the table below and `docs/security-status.md`, run daily by `rescan.yml` |
 | `publish.sh` | signs tested packages and lays out the release and apk repository |
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
 | `docs/DECISIONS.md` | the project's choices, each with its reason |
@@ -120,12 +124,38 @@ the project's signature, so it cannot match a rebuild. `docs/BUILD.md` section 8
   compile then runs with downloads disabled.
 - A release is published only after the smoke and release test tiers pass on both architectures.
 
-## Scanning
+## Security
 
-The package carries the CPE `cpe:2.3:a:mongodb:mongodb`, and apko copies it into an image's SBOM.
-Grype matches `mongod` against NVD only when it scans that SBOM (`grype sbom:<file>`). A plain
-image scan matches apk packages against Wolfi's security feed, which has no entry for this
-package.
+A daily rescan checks the newest release of each package with Grype. It looks at three things:
+
+- MongoDB itself is matched against NVD by its version. `vex/` lists the matches that do not
+  apply, each with its reason.
+- The libraries compiled into `mongod` are matched by the versions in the component list MongoDB
+  ships with its source. Nobody has reviewed these matches. MongoDB may have patched a library
+  without changing its version, and `mongod` may not use the affected code.
+- `mongod-entrypoint` is scanned as a Go program.
+
+mongosh is not in the table because its package does not list the npm modules bundled into it.
+Libraries that come from Wolfi packages, such as OpenSSL, are not part of these packages.
+
+<!-- security-table:start -->
+| Package | Scanned | Critical | High | Medium | Low |
+|---|---|---|---|---|---|
+| mongod-8.0 8.0.38-r0 | MongoDB | 0 | 0 | 0 | 0 |
+| mongod-8.0 8.0.38-r0 | Bundled libraries (version match, not reviewed) | 6 | 15 | 14 | 4 |
+| mongod-9.0 9.0.8-r0 | MongoDB | 0 | 0 | 0 | 0 |
+| mongod-9.0 9.0.8-r0 | Bundled libraries (version match, not reviewed) | 7 | 16 | 18 | 3 |
+| mongod-entrypoint 0.1.0-r0 | Go program | 0 | 0 | 0 | 0 |
+
+Known vulnerabilities for x86_64 found by Grype on 2026-12-07. Each CVE counts once per row. Re-scanned daily. [Full findings](docs/security-status.md).
+<!-- security-table:end -->
+
+A fixable High or Critical CVE in MongoDB or `mongod-entrypoint` opens an issue. `./rescan.py out`
+runs the same scan locally and needs Docker and a signed in gh.
+
+To scan an image that contains `mongod`, scan its SBOM with `grype sbom:<file>`. The package
+carries the CPE `cpe:2.3:a:mongodb:mongodb` and apko copies it into the image's SBOM. A plain image
+scan matches apk packages against Wolfi's security feed, which has no entry for this package.
 
 ## License
 
