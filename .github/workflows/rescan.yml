@@ -1,0 +1,92 @@
+name: rescan
+
+# Scans the newest released packages, updates the README table and the status page through a pull
+# request it merges itself, and keeps one issue open per fixable High or Critical CVE. Never fails
+# on a finding.
+on:
+  schedule:
+    - cron: "47 7 * * *"
+  workflow_run:
+    workflows: [release, package]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rescan
+  cancel-in-progress: false
+
+env:
+  SCANNERS: ghcr.io/jaturu/scanners:latest
+
+jobs:
+  rescan:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Pull the scanners image
+        run: docker pull --quiet "$SCANNERS"
+
+      - name: Scan and render
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./rescan.py "$RUNNER_TEMP/rescan" --issues "$RUNNER_TEMP/issues.json"
+
+      # main takes changes only through pull requests, so this opens one and merges it.
+      - name: Update the status through a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(README.md docs/security-status.md)
+          if [ -z "$(git status --porcelain -- "${files[@]}")" ]; then
+            echo "No change since the last rescan."
+            exit 0
+          fi
+          day="$(date -u +%Y-%m-%d)" branch="rescan/$(date -u +%Y%m%d-%H%M%S)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$(git rev-parse HEAD)" >/dev/null
+          additions="$(for f in "${files[@]}"; do jq -n --arg p "$f" --arg c "$(base64 -w0 "$f")" '{path: $p, contents: $c}'; done | jq -s .)"
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg head "$(git rev-parse HEAD)" \
+            --arg msg "Update the security status for $day" --argjson add "$additions" '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                expectedHeadOid: $head, message: {headline: $msg}, fileChanges: {additions: $add}}}}' \
+            | gh api graphql --input - >/dev/null
+          echo "Daily rescan of the released packages." > "$RUNNER_TEMP/body.md"
+          url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "Update the security status for $day" --body-file "$RUNNER_TEMP/body.md")"
+          gh pr merge "$url" --merge --delete-branch
+
+      # One open issue per CVE, matched by title. At most ten new ones per run.
+      - name: File and close issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUES: ${{ runner.temp }}/issues.json
+        run: |
+          gh label create vulnerability --color B60205 \
+            --description "Found by the rescan, fix available" 2>/dev/null || true
+          open="$(gh issue list --label vulnerability --state open --limit 200 --json number,title)"
+          jq -c '.[]' "$ISSUES" | head -n 10 | while read -r item; do
+            title="$(jq -r .title <<<"$item")"
+            if jq -e --arg t "$title" 'any(.[]; .title == $t)' <<<"$open" >/dev/null; then
+              continue
+            fi
+            jq -r .body <<<"$item" > "$RUNNER_TEMP/issue.md"
+            gh issue create --label vulnerability --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+          done
+          jq -r '.[] | "\(.number)\t\(.title)"' <<<"$open" | while IFS=$'\t' read -r num title; do
+            if ! jq -e --arg t "$title" 'any(.[]; .title == $t)' "$ISSUES" >/dev/null; then
+              gh issue close "$num" --comment "The rescan no longer finds this."
+            fi
+          done

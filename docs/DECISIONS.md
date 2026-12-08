@@ -56,6 +56,7 @@ The choices behind this project, each with its reason. `docs/BUILD.md` has the t
 | Signing | One long lived project key, held as a CI secret. Packages are re-signed with it only after the smoke and release tiers pass. |
 | Provenance | GitHub build provenance attestations cover every published apk. |
 | Updates | A daily workflow opens a pull request for a new tag of each MongoDB line, a new mongosh tag, or newer pinned Wolfi build packages. Nothing is released without a reviewed merge. |
+| CVE tracking | The newest release of each package is rescanned daily. Findings never block a release. A fixable High or Critical CVE in MongoDB or mongod-entrypoint opens an issue. Version matches in mongod's bundled libraries are listed without review and open no issue. |
 | Compatibility check | No scheduled check of the published apk on the current wolfi-base for now. |
 
 ## Images
