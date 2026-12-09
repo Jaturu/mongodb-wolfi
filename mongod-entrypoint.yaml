@@ -18,7 +18,7 @@ environment:
       - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
     packages:
       - busybox=1.38.0-r4
-      - go-1.27=1.27.4-r0
+      - go-1.27=1.27.5-r0
   environment:
     CGO_ENABLED: "0"
     GOFLAGS: -mod=mod -trimpath
