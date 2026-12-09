@@ -1,6 +1,6 @@
 # Security status
 
-Grype scanned the newest release of each package on 2026-12-08, x86_64. rescan.yml rewrites this page daily. The README explains what each scan covers.
+Grype scanned the newest release of each package on 2026-12-09, x86_64. rescan.yml rewrites this page daily. The README explains what each scan covers.
 
 ## mongod-8.0 8.0.38-r0: MongoDB
 
@@ -38,6 +38,7 @@ Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 | CVE-2026-106428 | Medium | mongodb/MongoDB C Driver 1.27.6 | 1.30.13, 2.4.0 |
 | CVE-2026-106431 | Medium | mongodb/MongoDB C Driver 1.27.6 | 1.30.13, 2.5.6 |
 | CVE-2026-106434 | Medium | mongodb/libmongocrypt 1.8.4 | 1.20.5 |
+| CVE-2026-114645 | Medium | mongodb/MongoDB C Driver 1.27.6 | 1.30.14, 2.5.7 |
 | CVE-2026-81524 | Medium | mongodb/MongoDB C Driver 1.27.6 | 2.5.1 |
 | CVE-2026-84962 | Medium | mongodb/libmongocrypt 1.8.4 | 1.20.2 |
 | CVE-2026-84963 | Medium | mongodb/MongoDB C Driver 1.27.6 | 1.30.9, 2.5.2 |
@@ -90,6 +91,7 @@ Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 | CVE-2026-106428 | Medium | mongodb/MongoDB C Driver 2.3.0 | 1.30.13, 2.4.0 |
 | CVE-2026-106431 | Medium | mongodb/MongoDB C Driver 2.3.0 | 1.30.13, 2.5.6 |
 | CVE-2026-106434 | Medium | mongodb/libmongocrypt 1.20.0 | 1.20.5 |
+| CVE-2026-114645 | Medium | mongodb/MongoDB C Driver 2.3.0 | 1.30.14, 2.5.7 |
 | CVE-2026-69186 | Medium | c-ares/c-ares 1.27.0 | 1.34.7 |
 | CVE-2026-81524 | Medium | mongodb/MongoDB C Driver 2.3.0 | 2.5.1 |
 | CVE-2026-84303 | Medium | google.opensource/gRPC (C++) 1.74.1 | 1.83.1 |
