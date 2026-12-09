@@ -319,11 +319,12 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
         run: |
+          set -o pipefail
           mkdir -p sbom test-results
           tar -xzf packages/"$PACKAGE"-*.apk -C sbom --wildcards 'var/lib/db/sbom/*.spdx.json' 2>/dev/null
           f="$(basename "$(ls sbom/var/lib/db/sbom/*.spdx.json)")"
           docker run --rm -v "$PWD/sbom":/sbom -v "$PWD/vex":/vex --entrypoint sh \
-            ghcr.io/jaturu/scanners@sha256:e05448744b8343e813c085ca3753e132b9a9da81d1aae0fa80debc7011d5a1ef \
+            ghcr.io/jaturu/scanners:latest \
             -c "grype --vex /vex/mongod.openvex.json sbom:/sbom/var/lib/db/sbom/$f && trivy sbom --vex /vex/mongod.openvex.json /sbom/var/lib/db/sbom/$f" | tee test-results/scan.txt
 
       - name: Summary
