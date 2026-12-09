@@ -28,7 +28,7 @@ environment:
       - busybox=1.38.0-r4
       - ca-certificates-bundle=20261118-r0
       - coreutils=9.12-r8
-      - curl-dev=8.23.0-r5
+      - curl-dev=8.24.0-r0
       - diffutils=3.12-r11
       - file=5.48-r5
       - findutils=4.11.0-r6
@@ -41,8 +41,8 @@ environment:
       - grep=3.12-r12
       - gzip=1.15-r3
       - libatomic=16.2.0-r5
-      - lld-23=23.1.7-r0
-      - openssl-4.0-dev=4.0.4-r0
+      - lld-23=23.1.7-r1
+      - openssl-4.0-dev=4.0.4-r1
       - patch=2.8.1-r2
       - python-3.12=3.12.16_git20261116-r0
       - sed=4.10-r6
