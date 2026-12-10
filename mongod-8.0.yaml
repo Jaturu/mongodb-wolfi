@@ -1,6 +1,6 @@
 package:
   name: mongod-8.0
-  version: "8.0.38"
+  version: "8.0.40"
   epoch: 0
   description: MongoDB server daemon, built from source with Wolfi's gcc-11
   copyright:
@@ -52,11 +52,11 @@ environment:
       - zip=3.0-r12
   environment:
     # Commit date of the source tag, so nothing in the build depends on the build time.
-    SOURCE_DATE_EPOCH: "1794354117"
+    SOURCE_DATE_EPOCH: "1796781212"
 
 vars:
-  # Tag r8.0.38.
-  commit: 11d6674e73e4b36060314e68d7a12656d6a12aab
+  # Tag r8.0.40.
+  commit: 7cd3fbfe01146a5eb3f6fa86069db89497e33e8e
   bazel-version: 7.5.0-mongo_9ea3a8ad9f
   # MongoDB's Bazel build, the one .bazeliskrc in the source tree names.
   bazel-base: https://mdb-build-public.s3.amazonaws.com/bazel_binary_waterfall_builds/9ea3a8ad9ffc29090d93780658c3ec19e75d9f17
@@ -65,7 +65,7 @@ pipeline:
   - uses: fetch
     with:
       uri: https://github.com/mongodb/mongo/archive/${{vars.commit}}.tar.gz
-      expected-sha256: d24d9b3489172c758690aaced8a7a56afad43e3b62cccbe585a8565818f0059e
+      expected-sha256: 1a91cab265386ae9a86dc3971f4f00d681d442abd221286273e99151894635fa
 
   # Run MongoDB's Bazel directly. Through bazelisk, tools/bazel would contact MongoDB's
   # remote build service and install Python packages without pinned hashes.
