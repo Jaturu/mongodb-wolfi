@@ -142,12 +142,12 @@ Libraries that come from Wolfi packages, such as OpenSSL, are not part of these 
 | Package | Scanned | Critical | High | Medium | Low |
 |---|---|---|---|---|---|
 | mongod-8.0 8.0.38-r0 | MongoDB | 0 | 0 | 0 | 0 |
-| mongod-8.0 8.0.38-r0 | Bundled libraries (version match, not reviewed) | 6 | 15 | 15 | 4 |
+| mongod-8.0 8.0.38-r0 | Bundled libraries (version match, not reviewed) | 6 | 16 | 18 | 4 |
 | mongod-9.0 9.0.8-r0 | MongoDB | 0 | 0 | 0 | 0 |
-| mongod-9.0 9.0.8-r0 | Bundled libraries (version match, not reviewed) | 7 | 16 | 19 | 3 |
+| mongod-9.0 9.0.8-r0 | Bundled libraries (version match, not reviewed) | 7 | 17 | 22 | 3 |
 | mongod-entrypoint 0.1.0-r0 | Go program | 0 | 0 | 0 | 0 |
 
-Known vulnerabilities for x86_64 found by Grype on 2026-12-09. Each CVE counts once per row. Re-scanned daily. [Full findings](docs/security-status.md).
+Known vulnerabilities for x86_64 found by Grype on 2026-12-11. Each CVE counts once per row. Re-scanned daily. [Full findings](docs/security-status.md).
 <!-- security-table:end -->
 
 A fixable High or Critical CVE in MongoDB or `mongod-entrypoint` opens an issue. `./rescan.py out`
