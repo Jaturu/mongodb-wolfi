@@ -1,6 +1,6 @@
 package:
   name: mongosh
-  version: "2.14.3"
+  version: "2.14.4"
   epoch: 0
   description: The MongoDB Shell, built from source and bundled for Wolfi's Node.js
   copyright:
@@ -35,19 +35,19 @@ environment:
       - python-3.12=3.12.16_git20261116-r0
   environment:
     # Commit date of the source tag.
-    SOURCE_DATE_EPOCH: "1795084978"
+    SOURCE_DATE_EPOCH: "1796905013"
     # Native modules compile from source instead of using prebuilt downloads.
     npm_config_build_from_source: "true"
 
 vars:
-  # Tag v2.14.3.
-  commit: 82c228b597c3221de59bdbfaff4c346622780cdd
+  # Tag v2.14.4.
+  commit: 1335818f95c21e7d9820e3e9f3e43ede9b944292
 
 pipeline:
   - uses: fetch
     with:
       uri: https://github.com/mongodb-js/mongosh/archive/${{vars.commit}}.tar.gz
-      expected-sha256: 69a5dad0e5c83b33f3234870467644d85dcfa2cdc780d9e2c1fa5bb695d5d43b
+      expected-sha256: e3fedf6d3db5c0903408e65ed7f4c5820e2d78d9e6ab1a05021fb3eff88cd658
       strip-components: 1
 
   # npm ci installs exactly what package-lock.json lists, each checked against its integrity hash.
