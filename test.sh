@@ -2,6 +2,7 @@
 # Runs MongoDB's own tests against a build, in a Wolfi container set up like the recipe.
 # Usage: ./test.sh <package> unit "<bazel test tags>" <arch>
 #        ./test.sh <package> resmoke <suite[,suite...]> <arch>   (needs packages/<arch>/<package>-*.apk)
+#        ./test.sh <package> install - <arch>   (only checks that the recipe's packages install)
 #        ./test.sh <package> repeat "<target> <suite> <test> <runs>" <arch>   (one unit test, many runs)
 # <package> is a mongod package such as mongod-9.0. RECIPE_DIR (default .) holds the recipe and
 # patches of the build under test. tests/<package>/ holds known exceptions and test patches.
@@ -9,9 +10,9 @@ set -euo pipefail
 
 WOLFI=cgr.dev/chainguard/wolfi-base@sha256:3a97cc2ccbb589a53d256882949da5ec51d043b5c832c8ceeea7e48c732a00ee
 
-[ $# -eq 4 ] || { echo "usage: $0 <package> unit|resmoke|repeat <what> <arch>" >&2; exit 2; }
+[ $# -eq 4 ] || { echo "usage: $0 <package> unit|resmoke|repeat|install <what> <arch>" >&2; exit 2; }
 pkg="$1" kind="$2" what="$3" arch="$4"
-case "$kind" in unit|resmoke|repeat) ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
+case "$kind" in unit|resmoke|repeat|install) ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
 case "$arch" in x86_64) barch=x86_64 darch=amd64 ;; aarch64) barch=arm64 darch=arm64 ;; *) echo "bad arch: $arch" >&2; exit 2 ;; esac
 
 cd "$(dirname "$0")"
@@ -19,7 +20,7 @@ recipe_dir="$(realpath "${RECIPE_DIR:-.}")"
 recipe="$recipe_dir/$pkg.yaml"
 tests="$PWD/tests/$pkg"
 [ -f "$recipe" ] && [ -f "$tests/known-exceptions.yml" ] || { echo "no recipe or tests/ for $pkg" >&2; exit 2; }
-mkdir -p .cache/melange test-results "$tests/patches"
+mkdir -p .cache/melange packages test-results "$tests/patches"
 
 # Everything below is read from the recipe, so the tests use the build's exact inputs.
 field() { sed -n "s/^  $1: //p" "$recipe" | head -1 | tr -d '"'; }
@@ -43,7 +44,7 @@ for v in version commit bazel_version bazel_base src_sha bazel_sha packages patc
 done
 
 # Host memory every 10 s with the largest processes, to explain a runner OOM kill.
-(while :; do
+[ "$kind" = install ] || (while :; do
     echo "$(date -u +%T) used/avail MB $(free -m | awk 'NR==2{print $3"/"$7}') top: $(ps -eo rss=,comm= --sort=-rss | head -3 | awk '{printf "%s %dMB ", $2, $1/1024}')"
     sleep 10
 # Low memory also goes to the job log, which outlasts a runner that dies.
@@ -71,6 +72,10 @@ set -euo pipefail
 step() { echo "== test.sh: $*"; }
 # shellcheck disable=SC2086
 apk add -q --no-cache $PACKAGES
+if [ "$KIND" = install ]; then
+    step "the recipe's packages install"
+    exit 0
+fi
 # Some auth tests find the host's own address with /usr/sbin/ip, its path on MongoDB's CI hosts.
 [ -e /usr/sbin/ip ] || ln -s "$(command -v ip)" /usr/sbin/ip
 # MongoDB's tests expect an ordinary user. As root, permission checks always pass.

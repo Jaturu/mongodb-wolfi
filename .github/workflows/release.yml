@@ -1,6 +1,6 @@
 name: release
 
-# Build, smoke tier, release tier, then sign and publish. The extended tier runs after
+# Package install check, build, smoke tier, release tier, then sign and publish. The extended tier runs after
 # publishing and opens an issue if it fails, without holding the release back.
 # Images are built in wolfi-images from the published apk repository.
 on:
@@ -29,15 +29,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A package conflict in the test container fails here, before the hours of building.
+  install:
+    if: ${{ inputs.tests_run_id == '' }}
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: install check (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          sha="$GITHUB_SHA"
+          [ -z "$RUN_ID" ] || sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # The recipe of the build under test, as in test.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+          path: build-src
+          persist-credentials: false
+
+      - name: Install the recipe's packages
+        env:
+          ARCH: ${{ matrix.arch }}
+          PACKAGE: ${{ inputs.package }}
+          RECIPE_DIR: build-src
+        run: ./test.sh "$PACKAGE" install - "$ARCH"
+
   build:
-    if: ${{ inputs.build_run_id == '' }}
+    needs: install
+    if: ${{ !cancelled() && inputs.build_run_id == '' && (needs.install.result == 'success' || needs.install.result == 'skipped') }}
     uses: ./.github/workflows/build.yml
     with:
       package: ${{ inputs.package }}
 
   smoke:
-    needs: build
-    if: ${{ !cancelled() && inputs.tests_run_id == '' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: [install, build]
+    if: ${{ !cancelled() && inputs.tests_run_id == '' && needs.install.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     uses: ./.github/workflows/test.yml
     with:
       package: ${{ inputs.package }}
