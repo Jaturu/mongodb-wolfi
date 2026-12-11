@@ -42,9 +42,9 @@ environment:
       - gzip=1.15-r3
       - libatomic=16.2.0-r5
       - lld-23=23.1.7-r1
-      - openssl-4.0-dev=4.0.4-r1
+      - openssl-4.0-dev=4.0.4-r2
       - patch=2.8.1-r2
-      - python-3.12=3.12.16_git20261116-r0
+      - python-3.12=3.12.16_git20261209-r0
       - sed=4.10-r6
       - unzip=6.0-r9
       - xz=5.8.5-r0

@@ -32,7 +32,7 @@ environment:
       - make=4.4.1-r16
       - nodejs-24=24.22.3-r2
       - npm=12.0.2-r0
-      - python-3.12=3.12.16_git20261116-r0
+      - python-3.12=3.12.16_git20261209-r0
   environment:
     # Commit date of the source tag.
     SOURCE_DATE_EPOCH: "1796905013"
