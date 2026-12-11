@@ -2,6 +2,7 @@
 """Moves a recipe to its newest upstream release, or the pinned build packages to Wolfi's newest.
 
 Usage: ./watch.py mongod-<version>|mongosh|packages
+Newer packages also move the wolfi-base image of the test scripts, if they install in it.
 Edits the recipes in place and writes the pull request text to $SUMMARY (watch-summary.md).
 Nothing is built here. The pull request shows the change, the release workflow builds it.
 """
@@ -16,10 +17,12 @@ import tarfile
 import tempfile
 import urllib.request
 
-WOLFI = "cgr.dev/chainguard/wolfi-base@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7"
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 MONGOD = sorted(r.removesuffix(".yaml") for r in glob.glob("mongod-[0-9]*.yaml"))
 RECIPES = [f"{m}.yaml" for m in MONGOD] + ["mongosh.yaml", "mongod-entrypoint.yaml"]
+# The scripts that pin the wolfi-base image tests run in, always to the same digest.
+WOLFI_SCRIPTS = ["test.sh", "test-mongosh.sh"]
+WOLFI_PIN = re.compile(r"^WOLFI=(cgr\.dev/chainguard/wolfi-base)@(sha256:[0-9a-f]{64})$", re.M)
 SUMMARY = os.environ.get("SUMMARY", "watch-summary.md")
 
 
@@ -188,11 +191,36 @@ def apkindex(arch):
     return versions
 
 
+def newest_wolfi():
+    """The pinned wolfi-base image's newest digest."""
+    image = WOLFI_PIN.search(open("test.sh").read()).group(1)
+    digest = subprocess.run(["docker", "buildx", "imagetools", "inspect", f"{image}:latest",
+                             "--format", "{{.Manifest.Digest}}"],
+                            check=True, capture_output=True, text=True).stdout.strip()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        sys.exit(f"unexpected digest for {image}:latest: {digest!r}")
+    return image, digest
+
+
+def check_install():
+    """Installs each mongod recipe's packages in the test image. Returns the errors."""
+    errors = []
+    for m in MONGOD:
+        r = subprocess.run(["./test.sh", m, "install", "-", os.uname().machine],
+                           capture_output=True, text=True)
+        if r.returncode:
+            # Leave out apk's long list of everything that needs libc.
+            out = [line for line in (r.stdout + r.stderr).splitlines() if "[so:" not in line]
+            errors.append(f"{m}: the packages do not install in wolfi-base\n" + "\n".join(out[-30:]))
+    return errors
+
+
 def packages():
     pin = re.compile(r"^      - ([A-Za-z0-9._+-]+)=(\S+)$", re.M)
     names = sorted({m.group(1) for r in RECIPES for m in pin.finditer(open(r).read())})
+    image, digest = newest_wolfi()
     # apk itself picks the newest version, from the x86_64 index.
-    out = subprocess.run(["docker", "run", "--rm", WOLFI, "sh", "-c",
+    out = subprocess.run(["docker", "run", "--rm", f"{image}@{digest}", "sh", "-c",
                           "apk update -q && apk search -x " + " ".join(names)],
                          check=True, capture_output=True, text=True).stdout
     newest = {}
@@ -201,6 +229,7 @@ def packages():
         newest[name] = f"{ver}-{rel}"
     arm = apkindex("aarch64")
 
+    before = {f: open(f).read() for f in RECIPES + WOLFI_SCRIPTS}
     changes, held = [], []
     for recipe in RECIPES:
         text = open(recipe).read()
@@ -224,12 +253,26 @@ def packages():
         for h in held:
             print(h)
         return
+
+    # The test image pins its own glibc and OpenSSL, so it moves together with the packages.
+    old_digest = WOLFI_PIN.search(before["test.sh"]).group(2)
+    for script in WOLFI_SCRIPTS:
+        text = sub1(WOLFI_PIN.pattern, f"WOLFI={image}@{digest}", before[script])
+        open(script, "w").write(text)
+    errors = check_install()
+    if errors:
+        for f, text in before.items():
+            open(f, "w").write(text)
+        sys.exit("\n".join(errors))
     with open(SUMMARY, "w") as s:
         s.write("# Newer Wolfi build packages\n\n")
         s.write("Wolfi has newer versions of these pinned build packages.\n\n")
         s.write("| Recipe | Package | Pinned | Newest |\n|---|---|---|---|\n" + "\n".join(changes) + "\n\n")
         if held:
             s.write("Held back until both architectures have them:\n\n" + "\n".join(held) + "\n\n")
+        if digest != old_digest:
+            s.write(f"The `wolfi-base` image the tests run in moves to `{digest}`.\n\n")
+        s.write("The mongod recipes' packages install together in the test image on x86_64.\n\n")
         s.write("Nothing is built for this pull request. The next release builds with these "
                 "packages, so merge it before a release, not in the middle of one.\n")
     print(open(SUMMARY).read())
