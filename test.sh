@@ -209,11 +209,19 @@ resmoke)
     set +u && . /tmp/venv/bin/activate && set -u
     python - > /tmp/constraints.txt <<'PY'
 import tomllib
+from pip._vendor.packaging.markers import Marker
 from pip._vendor.packaging.version import Version
+# Markers limit an entry to some platforms, either in all its groups or in each group named.
+def applies(p):
+    m = p.get("markers", {})
+    if isinstance(m, str):
+        return Marker(m).evaluate({"extra": ""})
+    return any(g not in m or Marker(m[g]).evaluate({"extra": ""}) for g in p["groups"])
 best = {}
-# The newest version of each package from PyPI. Entries from a URL are other platforms' builds.
+# The newest version of each package from PyPI that this platform uses. Entries from a URL are
+# other platforms' builds.
 for p in tomllib.load(open("poetry.lock", "rb"))["package"]:
-    if p.get("source", {}).get("type") == "url":
+    if p.get("source", {}).get("type") == "url" or not applies(p):
         continue
     v = Version(p["version"])
     if p["name"] not in best or v > best[p["name"]]:
