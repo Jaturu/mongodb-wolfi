@@ -70,8 +70,18 @@ docker run --rm -i --ulimit memlock=-1 \
     --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget iproute2 openssl && exec bash -s' <<'INNER'
 set -euo pipefail
 step() { echo "== test.sh: $*"; }
+# Says in plain words why apk cannot install the packages, after its own output.
+explain() {
+    awk '/^  [^ ].*:$/ {pkg=$0; gsub(/^  |:$/, "", pkg); next}
+        /^    [a-z]/ {label=$0; sub(/:.*/, "", label); sub(/^    [a-z ]*: /, "")}
+        {gsub(/^ +|\]$/, ""); split($0, by, "[")}
+        label ~ /breaks/ && by[1] == "world" {print pkg " does not satisfy the recipe. The recipe needs " by[2] "."; next}
+        label ~ /breaks/ {print pkg " does not satisfy " by[1] ". The package needs " by[2] "."}
+        label ~ /required by/ && pkg ~ /no such package/ {print "Wolfi has no package for " by[2] "."}' "$1" \
+        | sort -u | sed 's/^/== test.sh: reason: /'
+}
 # shellcheck disable=SC2086
-apk add -q --no-cache $PACKAGES
+apk add -q --no-cache $PACKAGES > /tmp/apk.log 2>&1 || { rc=$?; cat /tmp/apk.log; explain /tmp/apk.log; exit "$rc"; }
 if [ "$KIND" = install ]; then
     step "the recipe's packages install"
     exit 0

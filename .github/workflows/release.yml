@@ -68,7 +68,15 @@ jobs:
           ARCH: ${{ matrix.arch }}
           PACKAGE: ${{ inputs.package }}
           RECIPE_DIR: build-src
-        run: ./test.sh "$PACKAGE" install - "$ARCH"
+        run: |
+          set -o pipefail
+          rc=0
+          ./test.sh "$PACKAGE" install - "$ARCH" 2>&1 | tee install.log || rc=$?
+          if [ "$rc" != 0 ]; then
+            why="$(sed -n 's/^== test.sh: reason: //p' install.log | paste -sd' ')"
+            echo "::error title=The packages do not install in the test container::${why:-See the log.} The wolfi-base image is pinned in test.sh."
+          fi
+          exit "$rc"
 
   build:
     needs: install

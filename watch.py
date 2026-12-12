@@ -267,8 +267,10 @@ def packages():
         # Wolfi can publish a package before the image that has it. Anything else fails.
         if not all("unable to select packages" in e for e in errors):
             sys.exit(1)
-        print("::warning title=Package update held::The newest packages do not install in "
-              "wolfi-base yet. The next run tries again.")
+        reasons = sorted(set(re.findall(r"^== test\.sh: reason: (.+)$", "\n".join(errors), re.M)))
+        why = " ".join(reasons) or "The newest packages do not install in wolfi-base yet."
+        print(f"::warning title=Package update held until wolfi-base catches up::{why} "
+              "Nothing was changed. The next daily run tries again.")
         return
     with open(SUMMARY, "w") as s:
         s.write("# Newer Wolfi build packages\n\n")
