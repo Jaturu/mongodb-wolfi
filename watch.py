@@ -269,7 +269,7 @@ def packages():
             sys.exit(1)
         reasons = sorted(set(re.findall(r"^== test\.sh: reason: (.+)$", "\n".join(errors), re.M)))
         why = " ".join(reasons) or "The newest packages do not install in wolfi-base yet."
-        print(f"::warning title=Package update held until wolfi-base catches up::{why} "
+        print(f"::warning title=Package update held::{why} "
               "Nothing was changed. The next daily run tries again.")
         return
     with open(SUMMARY, "w") as s:

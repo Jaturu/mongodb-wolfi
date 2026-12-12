@@ -72,13 +72,19 @@ set -euo pipefail
 step() { echo "== test.sh: $*"; }
 # Says in plain words why apk cannot install the packages, after its own output.
 explain() {
-    awk '/^  [^ ].*:$/ {pkg=$0; gsub(/^  |:$/, "", pkg); next}
+    apk info -v 2>/dev/null > /tmp/installed
+    awk '# "name-1.2-r3" as "name 1.2-r3", and "name>=1.2-r3" as "name 1.2-r3 or newer".
+        function ver(p) {return match(p, /-[^-]+-r[0-9]+$/) ? substr(p, RSTART + 1) : p}
+        function spaced(p) {return match(p, /-[^-]+-r[0-9]+$/) ? substr(p, 1, RSTART - 1) " " substr(p, RSTART + 1) : p}
+        function need(d) {if (sub(/>=/, " ", d)) return d " or newer"; sub(/=/, " ", d); return d}
+        NR == FNR {installed[$1]; next}
+        /^  [^ ].*:$/ {pkg=$0; gsub(/^  |:$/, "", pkg); next}
         /^    [a-z]/ {label=$0; sub(/:.*/, "", label); sub(/^    [a-z ]*: /, "")}
         {gsub(/^ +|\]$/, ""); split($0, by, "[")}
-        label ~ /breaks/ && by[1] == "world" {print pkg " does not satisfy the recipe. The recipe needs " by[2] "."; next}
-        label ~ /breaks/ {print pkg " does not satisfy " by[1] ". The package needs " by[2] "."}
-        label ~ /required by/ && pkg ~ /no such package/ {print "Wolfi has no package for " by[2] "."}' "$1" \
-        | sort -u | sed 's/^/== test.sh: reason: /'
+        label ~ /breaks/ {print (by[1] == "world" ? "The recipe" : spaced(by[1])) " needs " need(by[2]) \
+            ", but " (pkg in installed ? "wolfi-base" : "Wolfi") " has " ver(pkg) "."}
+        label ~ /required by/ && pkg ~ /no such package/ {print "Wolfi has no package " need(by[2]) "."}' \
+        /tmp/installed "$1" | sort -u | sed 's/^/== test.sh: reason: /'
 }
 # shellcheck disable=SC2086
 apk add -q --no-cache $PACKAGES > /tmp/apk.log 2>&1 || { rc=$?; cat /tmp/apk.log; explain /tmp/apk.log; exit "$rc"; }
