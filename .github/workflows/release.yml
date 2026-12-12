@@ -68,7 +68,16 @@ jobs:
           ARCH: ${{ matrix.arch }}
           PACKAGE: ${{ inputs.package }}
           RECIPE_DIR: build-src
-        run: ./test.sh "$PACKAGE" install - "$ARCH"
+        run: |
+          set -o pipefail
+          rc=0
+          ./test.sh "$PACKAGE" install - "$ARCH" 2>&1 | tee install.log || rc=$?
+          if [ "$rc" != 0 ]; then
+            why="$(sed -n 's/^== test.sh: reason: //p' install.log | paste -sd' ')"
+            case "$why" in *"wolfi-base has"*) why="$why Update the image pinned in test.sh and start the release again." ;; esac
+            echo "::error title=Release stopped::${why:-The build packages do not install in the test container. See the log.}"
+          fi
+          exit "$rc"
 
   build:
     needs: install

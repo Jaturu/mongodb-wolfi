@@ -211,7 +211,7 @@ def check_install():
         if r.returncode:
             # Leave out apk's long list of everything that needs libc.
             out = [line for line in (r.stdout + r.stderr).splitlines() if "[so:" not in line]
-            errors.append(f"{m}: the packages do not install in wolfi-base\n" + "\n".join(out[-30:]))
+            errors.append(f"{m}: the packages do not install in wolfi-base\n" + "\n".join(out[-100:]))
     return errors
 
 
@@ -263,7 +263,15 @@ def packages():
     if errors:
         for f, text in before.items():
             open(f, "w").write(text)
-        sys.exit("\n".join(errors))
+        print("\n".join(errors))
+        # Wolfi can publish a package before the image that has it. Anything else fails.
+        if not all("unable to select packages" in e for e in errors):
+            sys.exit(1)
+        reasons = sorted(set(re.findall(r"^== test\.sh: reason: (.+)$", "\n".join(errors), re.M)))
+        why = " ".join(reasons) or "The newest packages do not install in wolfi-base yet."
+        print(f"::warning title=Package update held::{why} "
+              "Nothing was changed. The next daily run tries again.")
+        return
     with open(SUMMARY, "w") as s:
         s.write("# Newer Wolfi build packages\n\n")
         s.write("Wolfi has newer versions of these pinned build packages.\n\n")
