@@ -184,8 +184,8 @@ Every package is pinned to an exact version in `mongod-8.0.yaml`. Bumps are revi
 that list. The daily `watch.yml` workflow opens a pull request when Wolfi has newer versions, and
 another when MongoDB tags a new 8.0.x or mongodb-js tags a new mongosh, after checking that every
 patch still applies. The package pull request also moves the `wolfi-base` image that `test.sh`
-uses, once the packages install in it. The table shows the versions 8.0.38-r0 was built with. The recipe may pin
-newer ones for the next release.
+uses, once the packages install in it. Until then the job shows a warning. The table shows the
+versions 8.0.38-r0 was built with. The recipe may pin newer ones for the next release.
 
 | Package | Version | Why |
 | --- | --- | --- |
