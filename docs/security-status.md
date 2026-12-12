@@ -2,13 +2,13 @@
 
 Grype scanned the newest release of each package on 2026-12-12, x86_64. rescan.yml rewrites this page daily. The README explains what each scan covers.
 
-## mongod-8.0 8.0.38-r0: MongoDB
+## mongod-8.0 8.0.40-r0: MongoDB
 
 No known vulnerabilities.
 
 Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 
-## mongod-8.0 8.0.38-r0: Bundled libraries (version match, not reviewed)
+## mongod-8.0 8.0.40-r0: Bundled libraries (version match, not reviewed)
 
 | CVE | Severity | Found in | Fixed in |
 |---|---|---|---|
