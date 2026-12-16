@@ -4,7 +4,7 @@
 # Writes test-results/summary.tsv.
 set -euo pipefail
 
-WOLFI=cgr.dev/chainguard/wolfi-base@sha256:3a97cc2ccbb589a53d256882949da5ec51d043b5c832c8ceeea7e48c732a00ee
+WOLFI=cgr.dev/chainguard/wolfi-base@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063
 MONGOD="${MONGOD_IMAGE:-ghcr.io/jaturu/mongod:8.0}"
 
 arch="$1"
