@@ -2,6 +2,7 @@ name: retry
 
 # Reruns the failed jobs of a release or package run, at most twice, when a build hit the job time
 # limit or a job hit a package server error. A run that failed for any other reason is left alone.
+# Every run on main also wakes the status page.
 on:
   workflow_run:
     workflows: [release, package]
@@ -46,3 +47,24 @@ jobs:
           done
           gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"
           echo "Rerunning the failed jobs of run $RUN, attempt $((ATTEMPT + 1))."
+
+  # Wakes the status page, so a failure reaches the inbox within minutes and a fixed one closes.
+  report:
+    needs: retry
+    if: ${{ always() && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.CHAINS_CLIENT_ID }}
+          private-key: ${{ secrets.CHAINS_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: status
+          permission-actions: write
+
+      - name: Refresh the status page
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh workflow run refresh.yml -R "${GITHUB_REPOSITORY_OWNER}/status" --ref main
