@@ -1,0 +1,48 @@
+name: retry
+
+# Reruns the failed jobs of a release or package run, at most twice, when a build hit the job time
+# limit or a job hit a package server error. A run that failed for any other reason is left alone.
+on:
+  workflow_run:
+    workflows: [release, package]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)
+      && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Rerun when the cause is temporary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')"
+          [ -n "$jobs" ] || { echo "No failed jobs."; exit 0; }
+          for job in $jobs; do
+            notes="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message')"
+            # Newer gh refuses logs with terminal escapes unless told to allow them.
+            log="$(gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" 2>/dev/null \
+              || gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" 2>/dev/null || true)"
+            if grep -q 'exceeded the maximum execution time' <<<"$notes"; then
+              echo "Job $job hit the time limit."
+            elif grep -q 'remote server returned error' <<<"$log"; then
+              echo "Job $job hit a package server error."
+            else
+              echo "Job $job failed for another reason. Not rerunning."
+              exit 0
+            fi
+          done
+          gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"
+          echo "Rerunning the failed jobs of run $RUN, attempt $((ATTEMPT + 1))."
