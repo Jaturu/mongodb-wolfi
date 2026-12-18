@@ -59,13 +59,13 @@ Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 | CVE-2026-4359 | Low | mongodb/MongoDB C Driver 1.27.6 | 1.30.8, 2.2.3 |
 | CVE-2026-81523 | Low | mongodb/libmongocrypt 1.8.4 | 1.20.3 |
 
-## mongod-9.0 9.0.8-r0: MongoDB
+## mongod-9.0 9.0.9-r0: MongoDB
 
 No known vulnerabilities.
 
 Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 
-## mongod-9.0 9.0.8-r0: Bundled libraries (version match, not reviewed)
+## mongod-9.0 9.0.9-r0: Bundled libraries (version match, not reviewed)
 
 | CVE | Severity | Found in | Fixed in |
 |---|---|---|---|
