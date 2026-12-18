@@ -1,0 +1,30 @@
+name: start-images
+# Starts the image builds in wolfi-images after a release is on the apk repository. wolfi-images
+# builds only what is new or due, and its own daily check covers a start that fails here.
+on:
+  workflow_call:
+    secrets:
+      CHAINS_PRIVATE_KEY:
+        required: true
+permissions: {}
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # GitHub Pages serves the old package index from its cache for up to 10 minutes.
+      - run: sleep 630
+
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.CHAINS_CLIENT_ID }}
+          private-key: ${{ secrets.CHAINS_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: wolfi-images
+          permission-actions: write
+
+      - name: Start the image builds
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh workflow run images.yml -R "${GITHUB_REPOSITORY_OWNER}/wolfi-images" --ref main -f new_only=true

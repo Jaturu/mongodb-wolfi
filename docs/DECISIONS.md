@@ -65,7 +65,7 @@ Built in `wolfi-images`.
 
 | Area | Decision |
 | --- | --- |
-| When | Only when a package is released, when the image configuration changes, or as an exception for a serious CVE in the base packages. Never on a daily schedule. |
+| When | A release here starts the builds in `wolfi-images`. Its daily check also builds new versions and images whose packages are behind. |
 | How | apko, from packages.wolfi.dev plus this project's apk repository. |
 | Tags | Fixed: `8.0.38-r0-20261203`, the UTC build date. Moving: `8.0.38-r0` and `8.0`, which follow the newest build. Each MongoDB line has its own tags, such as `9.0`. |
 | Variants | No suffix is minimal: mongod and its libraries, with no shell and no apk. `-dev` adds busybox and apk-tools, following Chainguard's convention. |
