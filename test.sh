@@ -223,6 +223,12 @@ resmoke)
         bazel build "${build_flags[@]}" "${labels[@]}"
         sed 's#^//#bazel-bin/#; s#:#/#' /tmp/integration_labels.txt > /tmp/integration_tests.txt
         while read -r t; do [ -x "$t" ] || { echo "missing $t" >&2; exit 1; }; done < /tmp/integration_tests.txt
+        # A background check skips a few tests that upset it, named by MongoDB's install path.
+        hook=buildscripts/resmokelib/testing/hooks/metadata_consistency.py
+        while read -r t; do
+            sed -i "s#\"bazel-bin/install/bin/${t##*/}\"#\"$t\"#" "$hook"
+        done < /tmp/integration_tests.txt
+        if grep -n '"bazel-bin/install/bin/' "$hook"; then echo "skipped tests not found" >&2; exit 1; fi
         ;;
     esac
     # MongoDB's own Python, which Bazel already fetched. Poetry fails to build some of the
