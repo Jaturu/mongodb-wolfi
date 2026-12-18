@@ -67,7 +67,7 @@ docker run --rm -i --ulimit memlock=-1 \
     -e SRC_URL="https://github.com/mongodb/mongo/archive/$commit.tar.gz" -e SRC_SHA="$src_sha" \
     -e BAZEL_URL="$bazel_base/$bazel_version/bazel-$bazel_version-linux-$barch" -e BAZEL_SHA="$bazel_sha" \
     -e SOURCE_DATE_EPOCH="$epoch" -e JOBS="${MONGO_JOBS:-12}" \
-    --platform "linux/$darch" "$WOLFI" sh -c 'apk add -q --no-cache bash tzdata wget iproute2 openssl && exec bash -s' <<'INNER'
+    --platform "linux/$darch" "$WOLFI" sh -c 'for t in 1 2 3 4; do apk add -q --no-cache bash tzdata wget iproute2 openssl && exec bash -s; sleep $((t * 20)); done; exit 1' <<'INNER'
 set -euo pipefail
 step() { echo "== test.sh: $*"; }
 # Says in plain words why apk cannot install the packages, after its own output.
@@ -86,8 +86,16 @@ explain() {
         label ~ /required by/ && pkg ~ /no such package/ {print "Wolfi has no package " need(by[2]) "."}' \
         /tmp/installed "$1" | sort -u | sed 's/^/== test.sh: reason: /'
 }
-# shellcheck disable=SC2086
-apk add -q --no-cache $PACKAGES > /tmp/apk.log 2>&1 || { rc=$?; cat /tmp/apk.log; explain /tmp/apk.log; exit "$rc"; }
+# A package server error is retried, a version conflict is not.
+for t in 1 2 3 4; do
+    # shellcheck disable=SC2086
+    apk add -q --no-cache $PACKAGES > /tmp/apk.log 2>&1 && break
+    rc=$?
+    if [ "$t" = 4 ] || ! grep -q 'remote server returned error\|network error\|temporary error' /tmp/apk.log; then
+        cat /tmp/apk.log; explain /tmp/apk.log; exit "$rc"
+    fi
+    step "package server error, retrying in $((t * 20)) seconds"; sleep $((t * 20))
+done
 if [ "$KIND" = install ]; then
     step "the recipe's packages install"
     exit 0
