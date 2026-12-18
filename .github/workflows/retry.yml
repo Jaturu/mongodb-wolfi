@@ -61,10 +61,10 @@ jobs:
           client-id: ${{ vars.CHAINS_CLIENT_ID }}
           private-key: ${{ secrets.CHAINS_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: status
+          repositories: mission-control
           permission-actions: write
 
       - name: Refresh the status page
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: gh workflow run refresh.yml -R "${GITHUB_REPOSITORY_OWNER}/status" --ref main
+        run: gh workflow run refresh.yml -R "${GITHUB_REPOSITORY_OWNER}/mission-control" --ref main
