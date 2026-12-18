@@ -246,6 +246,13 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
 
+  images:
+    needs: pages
+    if: ${{ !cancelled() && needs.pages.result == 'success' }}
+    uses: ./.github/workflows/start-images.yml
+    secrets:
+      CHAINS_PRIVATE_KEY: ${{ secrets.CHAINS_PRIVATE_KEY }}
+
   # The build's downloads, archived on GHCR so the release can be rebuilt later.
   inputs:
     needs: publish
