@@ -507,6 +507,9 @@ compiles. resmoke tests run against the packaged `mongod`, not a fresh build of 
 - Tests start helper programs that are built for them: the legacy `mongo` shell, `mongos`,
   `mongotmock`, `mongobridge`, WiredTiger's `wt` tool, `dbtest` and the C++ integration tests.
   The integration tests are found with the same Bazel query MongoDB's wrapper uses.
+- The integration tests run from where Bazel builds them, because the install targets come from
+  the wrapper. MongoDB's background metadata check skips some tests by their install path, so
+  `test.sh` rewrites those paths. Otherwise the check runs during tests that upset it.
 - The container adds `tzdata`, `iproute2` (some auth tests look up the host's address) and a
   writable `/data/db`.
 - A release first checks on both architectures that the recipe's packages install in the test
