@@ -1,6 +1,6 @@
 # Security status
 
-Grype scanned the newest release of each package on 2026-12-18, x86_64. rescan.yml rewrites this page daily. The README explains what each scan covers.
+Grype scanned the newest release of each package on 2026-12-19, x86_64. rescan.yml rewrites this page daily. The README explains what each scan covers.
 
 ## mongod-8.0 8.0.40-r0: MongoDB
 
@@ -31,7 +31,7 @@ Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 | CVE-2026-6231 | High | mongodb/MongoDB C Driver 1.27.6 | 1.30.5, 2.0.2 |
 | CVE-2026-84964 | High | mongodb/MongoDB C Driver 1.27.6 | 1.30.9, 2.5.2 |
 | CVE-2026-84971 | High | mongodb/libmongocrypt 1.8.4 | 1.20.4 |
-| CVE-2026-85091 | High | madler/zlib 1.3.2 | No fix listed |
+| CVE-2026-85091 | High | madler/zlib 1.3.2 | 1.4 |
 | CVE-2026-89157 | High | pcre2/PCRE2 - Perl-Compatible Regular Expressions 10.40 | 10.48 |
 | CVE-2026-89161 | High | pcre2/PCRE2 - Perl-Compatible Regular Expressions 10.40 | 10.48 |
 | CVE-2026-9100 | High | mongodb/MongoDB C Driver 1.27.6 | 1.30.8, 2.2.4 |
@@ -91,7 +91,7 @@ Not affected according to `vex/`, not counted: CVE-2017-2665, CVE-2014-8180.
 | CVE-2026-84445 | High | google.opensource/gRPC (C++) 1.74.1 | 1.82.2, 1.83.2 |
 | CVE-2026-84964 | High | mongodb/MongoDB C Driver 2.3.0 | 1.30.9, 2.5.2 |
 | CVE-2026-84971 | High | mongodb/libmongocrypt 1.20.0 | 1.20.4 |
-| CVE-2026-85091 | High | madler/zlib 1.3.2 | No fix listed |
+| CVE-2026-85091 | High | madler/zlib 1.3.2 | 1.4 |
 | CVE-2026-89157 | High | pcre2/PCRE2 - Perl-Compatible Regular Expressions 10.40 | 10.48 |
 | CVE-2026-89161 | High | pcre2/PCRE2 - Perl-Compatible Regular Expressions 10.40 | 10.48 |
 | CVE-2026-96746 | High | mongodb/MongoDB C Driver 2.3.0 | 1.30.12, 2.5.5 |
