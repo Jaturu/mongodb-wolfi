@@ -37,13 +37,13 @@ environment:
       # Same compiler as Chainguard's mongod-9.0.
       - gcc-14=14.4.0-r2
       - git=2.56.1-r4
-      - glibc-2.44-dev=2.44-r35
+      - glibc-2.44-dev=2.44-r38
       - gnutar=1.35-r16
       - grep=3.12-r12
       - gzip=1.15-r3
       - libatomic=16.2.0-r5
       - lld-23=23.1.8-r0
-      - openssl-4.0-dev=4.0.4-r5
+      - openssl-4.0-dev=4.0.4-r6
       - patch=2.8.1-r2
       - py3.12-pyyaml=6.0.5-r0
       - python-3.12=3.12.16_git20261216-r0
