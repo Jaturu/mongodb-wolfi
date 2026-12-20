@@ -1,7 +1,7 @@
 package:
   name: mongosh
   version: "2.14.4"
-  epoch: 0
+  epoch: 1
   description: The MongoDB Shell, built from source and bundled for Wolfi's Node.js
   copyright:
     - license: Apache-2.0
@@ -10,7 +10,7 @@ package:
     - aarch64
   dependencies:
     runtime:
-      - nodejs-24
+      - nodejs-26
       # The kerberos module opens libgssapi_krb5 at run time, so it is not found as a link.
       - krb5-libs
 
@@ -30,7 +30,7 @@ environment:
       - glibc-2.44-dev=2.44-r35
       - krb5-dev=1.22.4-r0
       - make=4.4.1-r16
-      - nodejs-24=24.22.3-r2
+      - nodejs-26=26.15.1-r0
       - npm=12.0.2-r0
       - python-3.12=3.12.16_git20261216-r0
   environment:

@@ -575,7 +575,7 @@ as `mongo-tools`.
   source instead of using prebuilt downloads.
 - The package holds the webpack bundle of the command line shell that MongoDB's own release
   binaries are made from, and the three native modules the bundle loads (Kerberos, DNS lookup
-  and machine ID). It runs on Wolfi's Node.js 24. That is 16.6 MB installed. The full set of
+  and machine ID). It runs on Wolfi's Node.js 26. That is 16.6 MB installed. The full set of
   installed npm packages would be about 575 MB, because the source repository also builds the
   browser and desktop versions.
 - The Kerberos module opens `libgssapi_krb5` at run time, so `krb5-libs` is a declared
