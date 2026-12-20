@@ -74,7 +74,7 @@ def findings(doc: dict, key: str = "matches") -> list[dict]:
 
 
 def scan(out: Path) -> list[dict]:
-    """One row per scan: the package, what was matched, its findings and the VEX exceptions."""
+    """One row per package: its own findings, the VEX exceptions and its bundled libraries' matches."""
     tags = run("gh", "api", f"repos/{REPO}/releases?per_page=100",
                "--jq", ".[] | select(.draft | not) | .tag_name").split()
     rows = []
@@ -86,17 +86,16 @@ def scan(out: Path) -> list[dict]:
         pattern = "*.x86_64.apk" if entrypoint else "*.x86_64.spdx.json"
         run("gh", "release", "download", tag, "--repo", REPO, "--pattern", pattern, "--dir", str(work))
         file = next(work.iterdir())
-        label = f"{package} {tag.rpartition('v')[2]}"
+        version = tag.rpartition("v")[2]
         if entrypoint:
             run("tar", "-xzf", str(file), "-C", str(work), "--warning=no-unknown-keyword", "usr/bin")
             doc = grype(out, f"dir:/out/{package}/usr/bin", package)
-            rows.append({"label": label, "what": "Go program", "items": findings(doc), "vex": [],
-                         "reviewed": True})
+            rows.append({"package": package, "version": version, "own": findings(doc), "vex": [],
+                         "bundled": None})
             continue
         shutil.copy(ROOT / "vex/mongod.openvex.json", out / "vex.json")
         doc = grype(out, f"sbom:/out/{package}/{file.name}", package, "--vex", "/out/vex.json")
-        rows.append({"label": label, "what": "MongoDB", "items": findings(doc),
-                     "vex": findings(doc, "ignoredMatches"), "reviewed": True})
+        own, vex = findings(doc), findings(doc, "ignoredMatches")
         commit = SOURCE.search(file.read_text())
         if not commit:
             raise SystemExit(f"{file.name} does not name the MongoDB source commit")
@@ -104,46 +103,97 @@ def scan(out: Path) -> list[dict]:
         with urllib.request.urlopen(url, timeout=60) as response:
             (work / "bundled.cdx.json").write_text(json.dumps(shipped(json.load(response))))
         doc = grype(out, f"sbom:/out/{package}/bundled.cdx.json", f"{package}-bundled")
-        rows.append({"label": label, "what": "Bundled libraries (version match, not reviewed)",
-                     "items": findings(doc), "vex": [], "reviewed": False})
+        rows.append({"package": package, "version": version, "own": own, "vex": vex,
+                     "bundled": findings(doc)})
     return rows
 
 
+def library(package: str) -> str:
+    """A component's short name and version, such as ICU4C 57.1."""
+    name, _, version = package.rpartition(" ")
+    return f"{name.partition(' - ')[0].rpartition('/')[2]} {version}"
+
+
+def count(items: list[dict]) -> list[int]:
+    return [sum(i["severity"] == c for i in items) for c in COLUMNS]
+
+
+def counts(items: list[dict]) -> str:
+    return " | ".join(map(str, count(items)))
+
+
+def where(row: dict) -> str:
+    """Which part of the package the counts come from, linked to its findings."""
+    parts = ["the program itself"] if row["own"] else []
+    if row["bundled"]:
+        # GitHub drops the dots from a heading's anchor.
+        link = f"docs/security-status.md#{row['package'].replace('.', '')}"
+        parts.append(f"[bundled libraries]({link}), possible matches not reviewed")
+    return "In " + " and ".join(parts) if parts else "None found"
+
+
 def table(rows: list[dict], day: str) -> str:
-    out = ["| Package | Scanned | " + " | ".join(COLUMNS) + " |", "|---|---|" + "---|" * len(COLUMNS)]
+    out = ["| Package | " + " | ".join(COLUMNS) + " | Where |", "|---|" + "---|" * (len(COLUMNS) + 1)]
     for row in rows:
-        counts = (sum(i["severity"] == c for i in row["items"]) for c in COLUMNS)
-        out.append(f"| {row['label']} | {row['what']} | " + " | ".join(map(str, counts)) + " |")
+        own = {i["id"] for i in row["own"]}
+        items = row["own"] + [i for i in row["bundled"] or [] if i["id"] not in own]
+        out.append(f"| {row['package']} {row['version']} | {counts(items)} | {where(row)} |")
     out += ["", f"Known vulnerabilities for x86_64 found by Grype on {day}. Each CVE counts once per "
-            "row. Re-scanned daily. [Full findings](docs/security-status.md)."]
+            "package. Re-scanned daily. [Full findings](docs/security-status.md)."]
     return "\n".join(out)
+
+
+def libraries(items: list[dict]) -> list[str]:
+    """The counts per library, then every match grouped by library."""
+    groups: dict[str, list[dict]] = {}
+    for item in items:
+        for package in item["packages"]:
+            groups.setdefault(library(package), []).append(item)
+    order = sorted(groups.items(), key=lambda g: ([-n for n in count(g[1])], g[0]))
+    out = ["| Library | " + " | ".join(COLUMNS) + " |", "|---|" + "---|" * len(COLUMNS)]
+    out += [f"| {name} | {counts(found)} |" for name, found in order]
+    out += [f"| **Total** | {counts(items)} |", "",
+            "| Library | CVE | Severity | Fixed in |", "|---|---|---|---|"]
+    out += [f"| {name} | {i['id']} | {i['severity']} | {i['fix'] or 'No fix listed'} |"
+            for name, found in order for i in found]
+    return out
 
 
 def status(rows: list[dict], day: str) -> str:
     out = ["# Security status", "", f"Grype scanned the newest release of each package on {day}, "
-           "x86_64. rescan.yml rewrites this page daily. The README explains what each scan covers.", ""]
+           "x86_64. rescan.yml rewrites this page daily.", ""]
     for row in rows:
-        out += [f"## {row['label']}: {row['what']}", ""]
-        if row["items"]:
+        out += [f"## {row['package']}", "", f"Version {row['version']}.", ""]
+        if row["bundled"] is not None:
+            out += ["### MongoDB itself", "", "Matched by MongoDB's version. This does not look at the "
+                    "libraries compiled into `mongod`.", ""]
+        if row["own"]:
             out += ["| CVE | Severity | Found in | Fixed in |", "|---|---|---|---|"]
             out += [f"| {i['id']} | {i['severity']} | {', '.join(i['packages'])} "
-                    f"| {i['fix'] or 'No fix listed'} |" for i in row["items"]]
+                    f"| {i['fix'] or 'No fix listed'} |" for i in row["own"]]
         else:
-            out.append("No known vulnerabilities.")
+            out.append("None found.")
         if row["vex"]:
             out += ["", "Not affected according to `vex/`, not counted: "
                     + ", ".join(v["id"] for v in row["vex"]) + "."]
         out.append("")
+        if row["bundled"] is not None:
+            out += ["### Bundled libraries", "", "Matched by the library versions MongoDB lists with its "
+                    "source. These are possible matches and nobody has reviewed them. MongoDB may have "
+                    "patched a library without changing its version. `mongod` may not use the affected "
+                    "code.", ""]
+            out += libraries(row["bundled"]) if row["bundled"] else ["None found."]
+            out.append("")
     return "\n".join(out)
 
 
 def issues(rows: list[dict]) -> list[dict]:
-    """Fixable High and Critical findings, except the version matches nobody has reviewed."""
-    return [{"title": f"{i['id']} in {row['label'].split()[0]}",
+    """Fixable High and Critical findings, except the library matches nobody has reviewed."""
+    return [{"title": f"{i['id']} in {row['package']}",
              "body": f"The rescan found {i['id']} ({i['severity']}) in {', '.join(i['packages'])}.\n\n"
                      f"Fixed in {i['fix']}.\n\nThis issue closes itself once a rescan no longer finds it."}
-            for row in rows if row["reviewed"]
-            for i in row["items"] if i["severity"] in ("Critical", "High") and i["fix"]]
+            for row in rows
+            for i in row["own"] if i["severity"] in ("Critical", "High") and i["fix"]]
 
 
 def replace_block(text: str, block: str) -> str:

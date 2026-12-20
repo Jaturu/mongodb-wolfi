@@ -131,23 +131,21 @@ A daily rescan checks the newest release of each package with Grype. It looks at
 - MongoDB itself is matched against NVD by its version. `vex/` lists the matches that do not
   apply, each with its reason.
 - The libraries compiled into `mongod` are matched by the versions in the component list MongoDB
-  ships with its source. Nobody has reviewed these matches. MongoDB may have patched a library
-  without changing its version, and `mongod` may not use the affected code.
+  ships with its source. These are possible matches and nobody has reviewed them. MongoDB may have
+  patched a library without changing its version. `mongod` may not use the affected code.
 - `mongod-entrypoint` is scanned as a Go program.
 
 mongosh is not in the table because its package does not list the npm modules bundled into it.
 Libraries that come from Wolfi packages, such as OpenSSL, are not part of these packages.
 
 <!-- security-table:start -->
-| Package | Scanned | Critical | High | Medium | Low |
+| Package | Critical | High | Medium | Low | Where |
 |---|---|---|---|---|---|
-| mongod-8.0 8.0.40-r0 | MongoDB | 0 | 0 | 0 | 0 |
-| mongod-8.0 8.0.40-r0 | Bundled libraries (version match, not reviewed) | 6 | 18 | 18 | 4 |
-| mongod-9.0 9.0.9-r0 | MongoDB | 0 | 0 | 0 | 0 |
-| mongod-9.0 9.0.9-r0 | Bundled libraries (version match, not reviewed) | 7 | 19 | 22 | 3 |
-| mongod-entrypoint 0.1.0-r0 | Go program | 0 | 0 | 0 | 0 |
+| mongod-8.0 8.0.40-r0 | 6 | 18 | 18 | 4 | In [bundled libraries](docs/security-status.md#mongod-80), possible matches not reviewed |
+| mongod-9.0 9.0.9-r0 | 7 | 19 | 22 | 3 | In [bundled libraries](docs/security-status.md#mongod-90), possible matches not reviewed |
+| mongod-entrypoint 0.1.0-r0 | 0 | 0 | 0 | 0 | None found |
 
-Known vulnerabilities for x86_64 found by Grype on 2026-12-20. Each CVE counts once per row. Re-scanned daily. [Full findings](docs/security-status.md).
+Known vulnerabilities for x86_64 found by Grype on 2026-12-20. Each CVE counts once per package. Re-scanned daily. [Full findings](docs/security-status.md).
 <!-- security-table:end -->
 
 A fixable High or Critical CVE in MongoDB or `mongod-entrypoint` opens an issue. `./rescan.py out`
