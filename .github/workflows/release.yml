@@ -249,7 +249,21 @@ jobs:
   images:
     needs: pages
     if: ${{ !cancelled() && needs.pages.result == 'success' }}
-    uses: ./.github/workflows/start-images.yml
+    uses: ./.github/workflows/start-builds.yml
+    with:
+      repository: wolfi-images
+      workflow: images.yml
+    secrets:
+      CHAINS_PRIVATE_KEY: ${{ secrets.CHAINS_PRIVATE_KEY }}
+
+  # The Omada image bundles mongod-8.0.
+  omada:
+    needs: pages
+    if: ${{ !cancelled() && needs.pages.result == 'success' && inputs.package == 'mongod-8.0' }}
+    uses: ./.github/workflows/start-builds.yml
+    with:
+      repository: omada-controller-builder
+      workflow: release.yml
     secrets:
       CHAINS_PRIVATE_KEY: ${{ secrets.CHAINS_PRIVATE_KEY }}
 
