@@ -90,7 +90,7 @@ signature checks, the build schedule and a Helm chart.
 | `docs/BUILD.md` | how the build works, every decision, patch and flag, and how to check a package |
 | `docs/DECISIONS.md` | the project's choices, each with its reason |
 | `mongodb-wolfi.rsa.pub` | the public key that signs the published packages |
-| `vex/` | OpenVEX statements for NVD matches that do not apply to mongod, used by the package scan |
+| `vex/` | OpenVEX statements with the reasons a CVE does or does not apply: one file for MongoDB itself, one for its bundled libraries |
 | `.github/workflows/` | `release.yml` builds, tests and publishes mongod, `package.yml` does the same for mongosh or mongod-entrypoint. `build.yml` and `test.yml` also run alone |
 
 ## Build it
@@ -128,11 +128,12 @@ the project's signature, so it cannot match a rebuild. `docs/BUILD.md` section 8
 
 A daily rescan checks the newest release of each package with Grype. It looks at three things:
 
-- MongoDB itself is matched against NVD by its version. `vex/` lists the matches that do not
-  apply, each with its reason.
+- MongoDB itself is matched against NVD by its version. `vex/mongod.openvex.json` lists the
+  matches that do not apply, each with its reason.
 - The libraries compiled into `mongod` are matched by the versions in the component list MongoDB
-  ships with its source. These are possible matches and nobody has reviewed them. MongoDB may have
-  patched a library without changing its version. `mongod` may not use the affected code.
+  ships with its source. A match is only possible until it is reviewed. MongoDB may have patched a
+  library without changing its version. `mongod` may not use the affected code. `vex/mongod-libraries.openvex.json`
+  has the verdict and reason for each reviewed match. A new MongoDB version needs a new review.
 - `mongod-entrypoint` is scanned as a Go program.
 
 mongosh is not in the table because its package does not list the npm modules bundled into it.
@@ -141,15 +142,16 @@ Libraries that come from Wolfi packages, such as OpenSSL, are not part of these 
 <!-- security-table:start -->
 | Package | Critical | High | Medium | Low | Where |
 |---|---|---|---|---|---|
-| mongod-8.0 8.0.40-r0 | 6 | 18 | 18 | 4 | In [bundled libraries](docs/security-status.md#mongod-80), possible matches not reviewed |
-| mongod-9.0 9.0.9-r0 | 7 | 19 | 22 | 3 | In [bundled libraries](docs/security-status.md#mongod-90), possible matches not reviewed |
+| mongod-8.0 8.0.40-r0 | 0 | 0 | 18 | 4 | In [bundled libraries](docs/security-status.md#mongod-80): 22 not reviewed |
+| mongod-9.0 9.0.9-r0 | 0 | 1 | 22 | 3 | In [bundled libraries](docs/security-status.md#mongod-90): 1 confirmed, 25 not reviewed |
 | mongod-entrypoint 0.1.0-r0 | 0 | 0 | 0 | 0 | None found |
 
-Known vulnerabilities for x86_64 found by Grype on 2026-12-20. Each CVE counts once per package. Re-scanned daily. [Full findings](docs/security-status.md).
+Known vulnerabilities for x86_64 found by Grype on 2026-12-21. Each CVE counts once per package. Library CVEs that a review ruled out are not counted. The [full findings](docs/security-status.md) list them with the reasons. Re-scanned daily.
 <!-- security-table:end -->
 
-A fixable High or Critical CVE in MongoDB or `mongod-entrypoint` opens an issue. `./rescan.py out`
-runs the same scan locally and needs Docker and a signed in gh.
+A fixable High or Critical CVE opens an issue if it is in MongoDB, in `mongod-entrypoint` or in a
+library where the review confirmed it. `./rescan.py out` runs the same scan locally and needs
+Docker and a signed in gh.
 
 To scan an image that contains `mongod`, scan its SBOM with `grype sbom:<file>`. The package
 carries the CPE `cpe:2.3:a:mongodb:mongodb` and apko copies it into the image's SBOM. A plain image

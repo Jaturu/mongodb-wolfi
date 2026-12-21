@@ -1,0 +1,689 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/Jaturu/mongodb-wolfi/vex/mongod-libraries.openvex.json",
+  "author": "mongodb-wolfi",
+  "timestamp": "2026-12-21T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2016-6293"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The affected function matches the ICU 58 version."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2016-7415"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The affected function matches the ICU 58 version."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2017-7867"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The affected code matches the ICU 59 version."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2017-7868"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The affected code matches the ICU 59 version."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2017-14952"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The second free is removed. The affected code is also not in the final `mongod` binary."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2017-17484"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The missing length check is there. The rest of the function differs from ICU 60, so this was checked by reading the code."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2019-17362"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/libtom/libtomcrypt@v1.18.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/libtom/libtomcrypt@v1.18.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The affected file is not in MongoDB's copy of LibTomCrypt."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2020-10531"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "MongoDB's copy of ICU 57.1 already has the fix. The overflow check is there."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2022-41409"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/pcre2project/pcre2@pcre2-10.40"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/pcre2project/pcre2@pcre2-10.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the `pcre2test` tool, which is not built."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-6231"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "`bson_validate` is compiled in. Only libmongocrypt's client-side encryption code calls it, and the server never reaches that code."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-9100"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the driver's network, TLS or GridFS code. MongoDB compiles only the BSON part of the driver. None of that code is in the source tree or in `mongod`."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-33186"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/grpc/grpc@1.74.1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in gRPC-Go. MongoDB compiles gRPC C++, which is a different code base."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-69184"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/c-ares/c-ares@cares-1_27_0"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "status_notes": "The unfixed code is compiled in. `mongod` uses it for DNS lookups only when `useGrpcForSearch` is on, and that is off by default. A malicious DNS server can then stall those lookups.",
+      "action_statement": "Leave `useGrpcForSearch` off, or use only trusted DNS servers. The fix is in c-ares 1.34.7."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84304"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/grpc/grpc@1.74.1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in gRPC-Go. MongoDB compiles gRPC C++, which is a different code base."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84445"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/grpc/grpc@1.74.1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in gRPC-Go. MongoDB compiles gRPC C++, which is a different code base."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84964"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@2.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the driver's network, TLS or GridFS code. MongoDB compiles only the BSON part of the driver. None of that code is in the source tree or in `mongod`."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84971"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/libmongocrypt@1.8.4"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/libmongocrypt@1.20.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The affected code belongs to client-side encryption. Only two MongoDB functions lead to it and nothing in the server calls them. Their only callers in the source are the `mongo` shell and tests."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-85091"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/madler/zlib@1.3.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/madler/zlib@1.3.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in zlib's gzip file functions. 8.0 does not compile them. 9.0 compiles them but they are not in the final `mongod` binary."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-89157"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/pcre2project/pcre2@pcre2-10.40"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/pcre2project/pcre2@pcre2-10.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The flaw only affects 32-bit systems. The packages are 64-bit, and nothing calls the function."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-89161"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/pcre2project/pcre2@pcre2-10.40"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/pcre2project/pcre2@pcre2-10.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The flaw is in the PCRE2 fast-match function. MongoDB builds PCRE2 without JIT and nothing calls that function."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-93393"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@2.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the driver's network, TLS or GridFS code. MongoDB compiles only the BSON part of the driver. None of that code is in the source tree or in `mongod`."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-96746"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@2.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the driver's network, TLS or GridFS code. MongoDB compiles only the BSON part of the driver. None of that code is in the source tree or in `mongod`."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-106429"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/libmongocrypt@1.8.4"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/libmongocrypt@1.20.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The affected code belongs to client-side encryption. Only two MongoDB functions lead to it and nothing in the server calls them. Their only callers in the source are the `mongo` shell and tests."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-106433"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/libmongocrypt@1.8.4"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/libmongocrypt@1.20.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The affected code belongs to client-side encryption. Only two MongoDB functions lead to it and nothing in the server calls them. Their only callers in the source are the `mongo` shell and tests."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-106437"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@2.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "`bson_reserve_buffer` is compiled in but nothing calls it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-120678"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@2.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the driver's network, TLS or GridFS code. MongoDB compiles only the BSON part of the driver. None of that code is in the source tree or in `mongod`."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-120956"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@1.27.6"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/mongodb/mongo-c-driver@2.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the driver's network, TLS or GridFS code. MongoDB compiles only the BSON part of the driver. None of that code is in the source tree or in `mongod`."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137326"
+      },
+      "products": [
+        {
+          "@id": "pkg:apk/unknown/mongod-8.0@8.0.40-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:apk/unknown/mongod-9.0@9.0.9-r0",
+          "subcomponents": [
+            {
+              "@id": "pkg:github/unicode-org/icu@icu-release-57-1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The unfixed code is compiled in. It runs only when a compound-text converter is copied, and no MongoDB code creates or copies one."
+    }
+  ]
+}
