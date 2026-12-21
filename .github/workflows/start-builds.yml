@@ -1,8 +1,16 @@
-name: start-images
-# Starts the image builds in wolfi-images after a release is on the apk repository. wolfi-images
-# builds only what is new or due, and its own daily check covers a start that fails here.
+name: start-builds
+# Starts a workflow with new_only in a repository that builds images from these packages, after a
+# release is on the apk repository. That repository decides what to build, and its own schedule
+# covers a start that fails here.
 on:
   workflow_call:
+    inputs:
+      repository:
+        type: string
+        required: true
+      workflow:
+        type: string
+        required: true
     secrets:
       CHAINS_PRIVATE_KEY:
         required: true
@@ -21,10 +29,12 @@ jobs:
           client-id: ${{ vars.CHAINS_CLIENT_ID }}
           private-key: ${{ secrets.CHAINS_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: wolfi-images
+          repositories: ${{ inputs.repository }}
           permission-actions: write
 
-      - name: Start the image builds
+      - name: Start the builds
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: gh workflow run images.yml -R "${GITHUB_REPOSITORY_OWNER}/wolfi-images" --ref main -f new_only=true
+          REPOSITORY: ${{ inputs.repository }}
+          WORKFLOW: ${{ inputs.workflow }}
+        run: gh workflow run "$WORKFLOW" -R "$GITHUB_REPOSITORY_OWNER/$REPOSITORY" --ref main -f new_only=true
