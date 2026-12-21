@@ -2,7 +2,8 @@
 """Scans the newest release of mongod and mongod-entrypoint with Grype, x86_64.
 
 Writes the README table and docs/security-status.md. MongoDB is matched through the package SBOM
-and vex/, its bundled libraries through the sbom.json in the MongoDB source of that release.
+and vex/mongod.openvex.json, its bundled libraries through the sbom.json in the MongoDB source of
+that release and the review in vex/mongod-libraries.openvex.json.
 Needs Docker and a signed in gh. Usage: ./rescan.py OUT [--issues FILE]
 """
 
@@ -73,6 +74,35 @@ def findings(doc: dict, key: str = "matches") -> list[dict]:
     return sorted(merged.values(), key=lambda e: (RANK.get(e["severity"], 9), e["id"]))
 
 
+def reviews(package: str, version: str) -> dict[tuple[str, str], dict]:
+    """The library review for this MongoDB version, by CVE and library purl.
+
+    A package rebuild keeps the review. A new MongoDB version needs a new one.
+    """
+    wanted = f"pkg:apk/unknown/{package}@{version.partition('-r')[0]}"
+    found = {}
+    for statement in json.loads((ROOT / "vex/mongod-libraries.openvex.json").read_text())["statements"]:
+        for product in statement["products"]:
+            if product["@id"].rpartition("-r")[0] == wanted:
+                for part in product["subcomponents"]:
+                    found[statement["vulnerability"]["name"], part["@id"]] = statement
+    return found
+
+
+def bundled(doc: dict, reviewed: dict[tuple[str, str], dict]) -> tuple[list[dict], list[dict]]:
+    """The library matches that count, then the ones the review ruled out."""
+    kept, ruled_out, notes = [], [], {}
+    for match in doc.get("matches") or []:
+        cve = match["vulnerability"]["id"]
+        statement = reviewed.get((cve, match["artifact"].get("purl")))
+        cleared = statement is not None and statement["status"] == "not_affected"
+        (ruled_out if cleared else kept).append(match)
+        if statement:
+            notes[cve, cleared] = statement["impact_statement" if cleared else "status_notes"]
+    return tuple([{**i, "review": notes.get((i["id"], cleared), "")} for i in findings({"matches": part})]
+                 for part, cleared in ((kept, False), (ruled_out, True)))
+
+
 def scan(out: Path) -> list[dict]:
     """One row per package: its own findings, the VEX exceptions and its bundled libraries' matches."""
     tags = run("gh", "api", f"repos/{REPO}/releases?per_page=100",
@@ -91,7 +121,7 @@ def scan(out: Path) -> list[dict]:
             run("tar", "-xzf", str(file), "-C", str(work), "--warning=no-unknown-keyword", "usr/bin")
             doc = grype(out, f"dir:/out/{package}/usr/bin", package)
             rows.append({"package": package, "version": version, "own": findings(doc), "vex": [],
-                         "bundled": None})
+                         "bundled": None, "ruled_out": []})
             continue
         shutil.copy(ROOT / "vex/mongod.openvex.json", out / "vex.json")
         doc = grype(out, f"sbom:/out/{package}/{file.name}", package, "--vex", "/out/vex.json")
@@ -103,8 +133,9 @@ def scan(out: Path) -> list[dict]:
         with urllib.request.urlopen(url, timeout=60) as response:
             (work / "bundled.cdx.json").write_text(json.dumps(shipped(json.load(response))))
         doc = grype(out, f"sbom:/out/{package}/bundled.cdx.json", f"{package}-bundled")
+        kept, ruled_out = bundled(doc, reviews(package, version))
         rows.append({"package": package, "version": version, "own": own, "vex": vex,
-                     "bundled": findings(doc)})
+                     "bundled": kept, "ruled_out": ruled_out})
     return rows
 
 
@@ -128,7 +159,11 @@ def where(row: dict) -> str:
     if row["bundled"]:
         # GitHub drops the dots from a heading's anchor.
         link = f"docs/security-status.md#{row['package'].replace('.', '')}"
-        parts.append(f"[bundled libraries]({link}), possible matches not reviewed")
+        confirmed = sum(bool(i["review"]) for i in row["bundled"])
+        note = [f"{confirmed} confirmed"] if confirmed else []
+        if left := len(row["bundled"]) - confirmed:
+            note.append(f"{left} not reviewed")
+        parts.append(f"[bundled libraries]({link}): {', '.join(note)}")
     return "In " + " and ".join(parts) if parts else "None found"
 
 
@@ -139,7 +174,8 @@ def table(rows: list[dict], day: str) -> str:
         items = row["own"] + [i for i in row["bundled"] or [] if i["id"] not in own]
         out.append(f"| {row['package']} {row['version']} | {counts(items)} | {where(row)} |")
     out += ["", f"Known vulnerabilities for x86_64 found by Grype on {day}. Each CVE counts once per "
-            "package. Re-scanned daily. [Full findings](docs/security-status.md)."]
+            "package. Library CVEs that a review ruled out are not counted. The [full findings]"
+            "(docs/security-status.md) list them with the reasons. Re-scanned daily."]
     return "\n".join(out)
 
 
@@ -153,10 +189,17 @@ def libraries(items: list[dict]) -> list[str]:
     out = ["| Library | " + " | ".join(COLUMNS) + " |", "|---|" + "---|" * len(COLUMNS)]
     out += [f"| {name} | {counts(found)} |" for name, found in order]
     out += [f"| **Total** | {counts(items)} |", "",
-            "| Library | CVE | Severity | Fixed in |", "|---|---|---|---|"]
-    out += [f"| {name} | {i['id']} | {i['severity']} | {i['fix'] or 'No fix listed'} |"
+            "| Library | CVE | Severity | Fixed in | Review |", "|---|---|---|---|---|"]
+    out += [f"| {name} | {i['id']} | {i['severity']} | {i['fix'] or 'No fix listed'} "
+            f"| {'Affected. ' + i['review'] if i['review'] else 'Not reviewed'} |"
             for name, found in order for i in found]
     return out
+
+
+def ruled_out(items: list[dict]) -> list[str]:
+    out = ["| Library | CVE | Severity | Why it does not apply |", "|---|---|---|---|"]
+    lines = sorted((library(package), i["id"], i) for i in items for package in i["packages"])
+    return out + [f"| {name} | {cve} | {i['severity']} | {i['review']} |" for name, cve, i in lines]
 
 
 def status(rows: list[dict], day: str) -> str:
@@ -179,21 +222,26 @@ def status(rows: list[dict], day: str) -> str:
         out.append("")
         if row["bundled"] is not None:
             out += ["### Bundled libraries", "", "Matched by the library versions MongoDB lists with its "
-                    "source. These are possible matches and nobody has reviewed them. MongoDB may have "
-                    "patched a library without changing its version. `mongod` may not use the affected "
-                    "code.", ""]
+                    "source. A match marked Not reviewed is only possible. MongoDB may have patched a "
+                    "library without changing its version. `mongod` may not use the affected code.", ""]
             out += libraries(row["bundled"]) if row["bundled"] else ["None found."]
             out.append("")
+            if row["ruled_out"]:
+                out += ["### Reviewed and not affected", "", "These library matches do not apply to this "
+                        "MongoDB version and are not counted above. The review read the source and the "
+                        "x86_64 `mongod`. A new MongoDB version needs a new review.", ""]
+                out += [*ruled_out(row["ruled_out"]), ""]
     return "\n".join(out)
 
 
 def issues(rows: list[dict]) -> list[dict]:
-    """Fixable High and Critical findings, except the library matches nobody has reviewed."""
+    """Fixable High and Critical findings, except library matches the review has not confirmed."""
     return [{"title": f"{i['id']} in {row['package']}",
              "body": f"The rescan found {i['id']} ({i['severity']}) in {', '.join(i['packages'])}.\n\n"
                      f"Fixed in {i['fix']}.\n\nThis issue closes itself once a rescan no longer finds it."}
             for row in rows
-            for i in row["own"] if i["severity"] in ("Critical", "High") and i["fix"]]
+            for i in row["own"] + [b for b in row["bundled"] or [] if b["review"]]
+            if i["severity"] in ("Critical", "High") and i["fix"]]
 
 
 def replace_block(text: str, block: str) -> str:
