@@ -146,7 +146,7 @@ Libraries that come from Wolfi packages, such as OpenSSL, are not part of these 
 | mongod-9.0 9.0.9-r0 | 0 | 1 | 22 | 3 | In [bundled libraries](docs/security-status.md#mongod-90): 1 confirmed, 25 not reviewed |
 | mongod-entrypoint 0.1.0-r0 | 0 | 0 | 0 | 0 | None found |
 
-Known vulnerabilities for x86_64 found by Grype on 2026-12-21. Each CVE counts once per package. Library CVEs that a review ruled out are not counted. The [full findings](docs/security-status.md) list them with the reasons. Re-scanned daily.
+Known vulnerabilities for x86_64 found by Grype on 2026-12-22. Each CVE counts once per package. Library CVEs that a review ruled out are not counted. The [full findings](docs/security-status.md) list them with the reasons. Re-scanned daily.
 <!-- security-table:end -->
 
 A fixable High or Critical CVE opens an issue if it is in MongoDB, in `mongod-entrypoint` or in a
