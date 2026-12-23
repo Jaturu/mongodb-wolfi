@@ -27,7 +27,7 @@ environment:
       - busybox=1.38.0-r4
       - ca-certificates-bundle=20261118-r0
       - gcc=16.2.0-r5
-      - glibc-2.44-dev=2.44-r38
+      - glibc-2.44-dev=2.44-r39
       - krb5-dev=1.22.5-r0
       - make=4.4.1-r16
       - nodejs-26=26.15.1-r0
