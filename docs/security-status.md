@@ -1,6 +1,6 @@
 # Security status
 
-Grype scanned the newest release of each package on 2026-12-25, x86_64. rescan.yml rewrites this page daily.
+Grype scanned the newest release of each package on 2026-12-26, x86_64. rescan.yml rewrites this page daily.
 
 ## mongod-8.0
 
