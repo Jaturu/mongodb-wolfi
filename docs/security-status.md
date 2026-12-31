@@ -1,6 +1,6 @@
 # Security status
 
-Grype scanned the newest release of each package on 2026-12-30, x86_64. rescan.yml rewrites this page daily.
+Grype scanned the newest release of each package on 2026-12-31, x86_64. rescan.yml rewrites this page daily.
 
 ## mongod-8.0
 
@@ -24,7 +24,8 @@ Matched by the library versions MongoDB lists with its source. A match marked No
 | PCRE2 10.40 | 0 | 0 | 3 | 0 |
 | libmongocrypt 1.8.4 | 0 | 0 | 2 | 1 |
 | ICU4C 57.1 | 0 | 0 | 2 | 0 |
-| **Total** | 0 | 0 | 18 | 4 |
+| Boost C++ Libraries 1.79.0 | 0 | 0 | 1 | 0 |
+| **Total** | 0 | 0 | 19 | 4 |
 
 | Library | CVE | Severity | Fixed in | Review |
 |---|---|---|---|---|
@@ -50,6 +51,7 @@ Matched by the library versions MongoDB lists with its source. A match marked No
 | libmongocrypt 1.8.4 | CVE-2026-81523 | Low | 1.20.3 | Not reviewed |
 | ICU4C 57.1 | CVE-2017-15396 | Medium | 60.2 | Not reviewed |
 | ICU4C 57.1 | CVE-2017-15422 | Medium | 60.1 | Not reviewed |
+| Boost C++ Libraries 1.79.0 | CVE-2026-158277 | Medium | 2.11.2 | Not reviewed |
 
 ### Reviewed and not affected
 
@@ -105,8 +107,9 @@ Matched by the library versions MongoDB lists with its source. A match marked No
 | PCRE2 10.40 | 0 | 0 | 3 | 0 |
 | libmongocrypt 1.20.0 | 0 | 0 | 2 | 1 |
 | ICU4C 57.1 | 0 | 0 | 2 | 0 |
+| Boost C++ Libraries 1.88.0 | 0 | 0 | 1 | 0 |
 | gRPC (C++) 1.74.1 | 0 | 0 | 1 | 0 |
-| **Total** | 0 | 1 | 22 | 3 |
+| **Total** | 0 | 1 | 23 | 3 |
 
 | Library | CVE | Severity | Fixed in | Review |
 |---|---|---|---|---|
@@ -135,6 +138,7 @@ Matched by the library versions MongoDB lists with its source. A match marked No
 | libmongocrypt 1.20.0 | CVE-2026-81523 | Low | 1.20.3 | Not reviewed |
 | ICU4C 57.1 | CVE-2017-15396 | Medium | 60.2 | Not reviewed |
 | ICU4C 57.1 | CVE-2017-15422 | Medium | 60.1 | Not reviewed |
+| Boost C++ Libraries 1.88.0 | CVE-2026-158277 | Medium | 2.11.2 | Not reviewed |
 | gRPC (C++) 1.74.1 | CVE-2026-84303 | Medium | 1.83.1 | Not reviewed |
 
 ### Reviewed and not affected
