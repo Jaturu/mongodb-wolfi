@@ -8,7 +8,7 @@
 # patches of the build under test. tests/<package>/ holds known exceptions and test patches.
 set -euo pipefail
 
-WOLFI=cgr.dev/chainguard/wolfi-base@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc
+WOLFI=cgr.dev/chainguard/wolfi-base@sha256:b21adfae7b9dbb0d111b082ad484b38ec007d86b3bdc5b67b2bdeafbeebb82d1
 
 [ $# -eq 4 ] || { echo "usage: $0 <package> unit|resmoke|repeat|install <what> <arch>" >&2; exit 2; }
 pkg="$1" kind="$2" what="$3" arch="$4"
