@@ -26,13 +26,13 @@ environment:
       - binutils=2.47-r4
       - busybox=1.38.0-r4
       - ca-certificates-bundle=20261118-r0
-      - gcc=16.2.0-r5
-      - glibc-2.44-dev=2.44-r39
+      - gcc=16.2.0-r6
+      - glibc-2.44-dev=2.44-r43
       - krb5-dev=1.22.5-r0
       - make=4.4.1-r16
       - nodejs-26=26.15.1-r0
       - npm=12.0.2-r0
-      - python-3.12=3.12.16_git20261216-r0
+      - python-3.12=3.12.16_git20270101-r0
   environment:
     # Commit date of the source tag.
     SOURCE_DATE_EPOCH: "1796905013"
